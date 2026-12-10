@@ -5228,6 +5228,10 @@ export function createStoredCaseFactory(renderer: THREE.WebGLRenderer) {
   const models: {group:THREE.Group;material:THREE.MeshStandardMaterial;cover:THREE.MeshStandardMaterial;plastic:THREE.MeshPhysicalMaterial}[]=[];
   let dead=false;
   const map=(canvas:HTMLCanvasElement)=>{
+    // Stored cases never occupy the full screen. Keep shelf textures compact while the viewer
+    // continues to use its original full-resolution artwork after extraction.
+    const scale=Math.min(1,768/Math.max(canvas.width,canvas.height));
+    if(scale<1){const small=document.createElement('canvas');small.width=Math.round(canvas.width*scale);small.height=Math.round(canvas.height*scale);small.getContext('2d')!.drawImage(canvas,0,0,small.width,small.height);canvas=small;}
     const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
     texture.anisotropy=shared.anisotropy;return texture;
   };
@@ -5245,9 +5249,13 @@ export function createStoredCaseFactory(renderer: THREE.WebGLRenderer) {
     lid.position.x=CASE.hingeX*MM;
     group.add(new THREE.Mesh(shared.geometries.baseShell,plastic),new THREE.Mesh(shared.geometries.insert,material),new THREE.Mesh(shared.geometries.tray,tray),print,lid);
     models.push({group,material,cover,plastic});
-    // Back scan keeps both authentic spine strips when the scan contains the whole insert.
-    void image(album.back).then(scan=>{if(dead||!scan)return;material.map?.dispose();material.map=map(makeInsertCanvas(album,scan));material.needsUpdate=true;changed();});
-    void image(album.coverSmall||album.cover).then(scan=>{if(dead||!scan)return;cover.map?.dispose();cover.map=map(makeSquareCanvas(scan));cover.needsUpdate=true;changed();});
+    // Request the real images only when this shelf row becomes visible.
+    let loaded=false;
+    group.userData.loadArtwork=()=>{
+      if(loaded||dead)return;loaded=true;
+      void image(album.back).then(scan=>{if(dead||!scan)return;material.map?.dispose();material.map=map(makeInsertCanvas(album,scan));material.needsUpdate=true;changed();});
+      void image(album.coverSmall||album.cover).then(scan=>{if(dead||!scan)return;cover.map?.dispose();cover.map=map(makeSquareCanvas(scan));cover.needsUpdate=true;changed();});
+    };
     return group;
   }
   function dispose(){

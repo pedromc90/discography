@@ -49,6 +49,7 @@ export function Shelf(props:{collection:Collection}){
     const woodH=new THREE.MeshStandardMaterial({map:horizontal,roughness:.67});
     const backMat=new THREE.MeshStandardMaterial({map:vertical,color:'#c6ad91',roughness:.82});
     const boardEdge=new THREE.MeshStandardMaterial({map:horizontal,color:'#d8b38c',roughness:.62});
+    const shade=new THREE.MeshBasicMaterial({color:'#422818',transparent:true,opacity:.22,depthWrite:false});
     const shelf=new THREE.Group();world.add(shelf);
     const models=new Map<string,THREE.Group>();const homes=new Map<string,THREE.Vector3>();
     const {width:caseWidth,height:caseHeight,depth:caseDepth}=factory.dimensions;
@@ -67,7 +68,7 @@ export function Shelf(props:{collection:Collection}){
       if(dead)return;
       const w=Math.max(1,scroll.clientWidth),h=Math.max(1,scroll.clientHeight);
       pxPerUnit=Math.max(58,Math.min(96,w/7.2));viewWidth=w/pxPerUnit;viewHeight=h/pxPerUnit;
-      cabinetWidth=Math.max(4,viewWidth-.65);margin=.28;
+      cabinetWidth=Math.min(14,Math.max(4,viewWidth-.65));margin=.28;
       const usable=cabinetWidth-2*board-2*margin;
       const capacity=Math.max(1,Math.floor(usable/step));
       const rows=Math.max(3,Math.ceil(albums.length/capacity));
@@ -79,6 +80,7 @@ export function Shelf(props:{collection:Collection}){
       boardBox(board,cabinetHeight,2.72,cabinetWidth/2-board/2,(top+bottom)/2,-.02,woodV);
       for(let row=0;row<=rows;row++){
         boardBox(cabinetWidth-2*board,board,2.72,0,-row*rowHeight-board/2,-.02,[woodV,woodV,woodH,woodH,boardEdge,woodH]);
+        if(row<rows)boardBox(cabinetWidth-2*board,.12,.012,0,-row*rowHeight-board-.06,-1.21,shade);
       }
       albums.forEach((album,i)=>{
         const row=Math.floor(i/capacity),col=i%capacity;
@@ -104,6 +106,7 @@ export function Shelf(props:{collection:Collection}){
           model.position.copy(home);
           if(id===hot&&!picked())model.position.z+=.17;
           model.visible=Math.abs(home.y-cy)<viewHeight/2+rowHeight;
+          if(model.visible)model.userData.loadArtwork?.();
         }
         const button=buttons.get(id);
         if(button){
@@ -140,7 +143,7 @@ export function Shelf(props:{collection:Collection}){
     if(lastPicked)buttons.get(lastPicked)?.focus({preventScroll:true});
     onCleanup(()=>{
       dead=true;cancelAnimationFrame(frame);resize.disconnect();scroll.removeEventListener('scroll',invalidate);
-      clearBoards();factory.dispose();vertical.dispose();horizontal.dispose();woodV.dispose();woodH.dispose();backMat.dispose();boardEdge.dispose();
+      clearBoards();factory.dispose();vertical.dispose();horizontal.dispose();woodV.dispose();woodH.dispose();backMat.dispose();boardEdge.dispose();shade.dispose();
       renderer.dispose();renderer.domElement.remove();
     });
   });
