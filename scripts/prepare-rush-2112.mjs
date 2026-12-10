@@ -2,7 +2,7 @@
 // The four source scans were inspected; a failed download uses clearly labelled reconstruction.
 // No full song lyrics are copied. Original album art belongs to its respective rights holders.
 import sharp from 'sharp';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 const dir='public/albums/rush-2112';
 await mkdir(dir+'/booklet',{recursive:true});
 const root='https://cygnus-x1.net/links/rush/images/albums/';
@@ -30,11 +30,23 @@ const [cover,disc,back,inside]=await Promise.all([
   get('2112-cover-ss.jpg',coverFallback),
   get('2112-cd-s.jpg',discFallback),
   get('2112-back-s.jpg',page('Track listing',['2112','A Passage to Bangkok','The Twilight Zone','Lessons','Tears','Something for Nothing'])),
-  get('2112-1-s.jpg',page('The band',['Geddy Lee','Alex Lifeson','Neil Peart']))
+  get('2112-1-s.jpg',null)
 ]);
-const square=buf=>sharp(buf).resize(900,900,{fit:'contain',background:'#101116'}).png().toBuffer();
 async function texture(buf,path,size=900){ await sharp(buf).resize(size,size,{fit:'contain',background:'#101116'}).webp({quality:91}).toFile(dir+'/'+path); }
-await Promise.all([texture(cover,'cover.webp'),texture(cover,'cover-small.webp',320),texture(disc,'disc.webp'),texture(disc,'disc-small.webp',320),texture(back,'back.webp'),texture(back,'booklet-back.webp')]);
-// Do not fabricate the 1997 booklet. Unknown pages are deliberately labelled as missing.
-const missing=page('Scan unavailable',['1997 CD booklet','Original page not verified.']);
-for(let i=0;i<3;i++){const [left,right]=await Promise.all([square(missing),square(missing)]);await sharp({create:{width:1800,height:900,channels:3,background:'#101116'}}).composite([{input:left,left:0,top:0},{input:right,left:900,top:0}]).webp({quality:92}).toFile(dir+'/booklet/0'+(i+2)+'.webp');}
+await Promise.all([texture(cover,'cover.webp'),texture(cover,'cover-small.webp',320),texture(disc,'disc.webp'),texture(disc,'disc-small.webp',320),texture(back,'back.webp'),texture(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"><rect width="900" height="900" fill="#f1eee7"/></svg>'),'booklet-back.webp')]);
+// Only actual available interior scans. If unavailable, do not fabricate a page.
+const manifest='public/albums/collection.json';
+const collection=JSON.parse(await readFile(manifest,'utf8'));
+const album=collection.albums.find(a=>a.id==='rush-2112');
+if(inside){
+  await sharp(inside).resize({width:1800,height:900,fit:'inside',withoutEnlargement:true}).webp({quality:94}).toFile(dir+'/booklet/02.webp');
+  const info=await sharp(inside).metadata();
+  const panels=info.width/info.height>3.4?4:info.width/info.height>1.45?2:1;
+  album.bookletScans=['booklet/02.webp'];
+  album.bookletPageCount=panels+2+((panels+1)%2===0?1:0);
+}else{
+  album.bookletScans=[];album.bookletPageCount=2;
+  console.warn('2112 original interior scan unavailable; showing only available cover.');
+}
+await writeFile(manifest,JSON.stringify(collection,null,2)+'\n');
+console.log('Discoteca albums:',collection.albums.map(a=>a.id).join(', '),'2112 booklet pages:',album.bookletPageCount);

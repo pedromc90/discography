@@ -509,7 +509,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   const readerPages = createMemo(() => {
     const a = selected();
     if (a.id === 'rush-2112' && localScans().length) return localScans();
-    if (a.id === 'rush-2112') return [a.cover].filter((p): p is string => Boolean(p));
+    if (a.id === 'rush-2112') return [a.cover, ...(a.bookletScans ?? [])].filter((p): p is string => Boolean(p));
     return [a.cover, ...(a.bookletScans ?? []), a.bookletBack].filter((p): p is string => Boolean(p));
   });
   const turnReader = (direction: number) => {
@@ -1077,7 +1077,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
           </div>
           <Show when={selected().id === 'rush-2112'}>
             <div class="reader-sources">
-              <Show when={!localScans().length}><span>Encarte de 1997: páginas internas ainda não verificadas. Importe apenas as páginas internas, numeradas na ordem do CD.</span></Show>
+              <Show when={!localScans().length}><span>Encarte parcial: digitalização interna disponível no Cygnus-X1. Importe outras páginas internas, numeradas na ordem do CD, se desejar.</span></Show>
               <label class="reader-import">Importar páginas internas<input type="file" accept="image/*" multiple onChange={importReaderScans}/></label>
               <a href="https://musicbrainz.org/release/f5c98d12-ab79-4f62-8592-115a2b70f58d/cover-art" target="_blank" rel="noopener">Acervo 1997 ↗</a>
               <a href="https://cygnus-x1.net/links/rush/albums-2112.php" target="_blank" rel="noopener">Letras · Cygnus-X1 ↗</a>

@@ -4614,7 +4614,8 @@ export class GalleryScene {
     axis.set(0, 1, 0).applyQuaternion(player.quaternion);
     seatPosition.addScaledVector(axis, C.insertHover * (1 - drop));
     const disc = item.disc.group;
-    disc.visible = player.visible;
+    // The disc is independent of the player during insertion, so it must remain visible on its way out of the case.
+    disc.visible = readerPan < 0.999;
     disc.position.lerpVectors(trayPosition, seatPosition, carry);
     disc.quaternion.slerpQuaternions(trayQuaternion, seatQuaternion, carry);
     disc.scale.setScalar(trayScale.x + (seatScale.x - trayScale.x) * carry);
@@ -4628,7 +4629,7 @@ export class GalleryScene {
     // ends gently. The push is straight toward the camera: the disc swells a little as the case
     // passes rather than drifting on screen. Only while the case is away or on its way: at rest in
     // the tray the disc is inside the case, and it lifts well clear before the case starts.
-    if (pan > 0) {
+    if (pan > 0 && !this.seated) {
       disc.updateWorldMatrix(true, false);
       inverse.copy(item.body.matrixWorld).invert();
       matrix.copy(inverse).multiply(disc.matrixWorld);
