@@ -1,0 +1,44 @@
+name: Lab v20 - Misplaced Childhood source audit
+# Candidate: Parlophone Europe 2017-12-01, single CD, 0190295825539.
+# MusicBrainz release 6f282076-a6a2-4b7b-a57e-204fe72b577e lists 16 artwork images.
+# Source audit only. No artwork is approved, no catalog/alias changes.
+on:
+  push:
+    branches: [lab/shelf-v20-misplaced-childhood]
+    paths: ['.github/workflows/lab-v20-source-audit.yml']
+concurrency:
+  group: lab-v20-misplaced-childhood-source-audit
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Retrieve exact edition inventory and archived originals
+        shell: bash
+        run: |
+          set -euo pipefail
+          release=6f282076-a6a2-4b7b-a57e-204fe72b577e
+          mkdir -p scans
+          curl -fLsS --retry 3 --retry-all-errors --max-time 60 -A 'DiscotecaLab/1.0 (personal artwork source verification)' "https://coverartarchive.org/release/$release" -o scans/manifest.json
+          jq -e '.images | length > 0' scans/manifest.json
+          jq -r '.images[] | [.id, (.types|join(",")), .comment, .image] | @tsv' scans/manifest.json
+          jq -r '.images[] | select(.approved == true) | [.id, .image] | @tsv' scans/manifest.json > /tmp/scans.tsv
+          test -s /tmp/scans.tsv
+          while IFS=$'\t' read -r id url; do
+            if ! curl -fLsS --retry 2 --retry-all-errors --max-time 75 "$url" -o "scans/$id.jpg"; then
+              curl -fLsS --retry 2 --retry-all-errors --max-time 75 "https://archive.org/download/mbid-$release/mbid-$release-$id.jpg" -o "scans/$id.jpg"
+            fi
+            file "scans/$id.jpg"
+            file --mime-type -b "scans/$id.jpg" | grep -q '^image/'
+          done < /tmp/scans.tsv
+          sha256sum scans/*.jpg > scans/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: misplaced-childhood-source-audit
+          path: scans/
+          retention-days: 7
+          if-no-files-found: error
