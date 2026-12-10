@@ -28,7 +28,7 @@ try {
    await page.waitForFunction(id=>window.scene?.opened>=0&&!window.scene.viewBusy()&&location.hash.includes(id+'/open'),id,{timeout:150000});
    assert.equal(await page.evaluate(()=>window.scene===window.__initialScene),true,'reader instance unchanged');
    assert.equal(page.context().pages().length,1,'no new tab');
-   if(id==='close-to-the-edge'){
+   if(id==='close-to-the-edge' && !process.env.SPINE_ONLY){
     await page.evaluate(()=>window.scene.openBooklet());
     await page.waitForFunction(()=>window.scene.bookletShown && window.scene.magazine?.pageCount===8,undefined,{timeout:150000});
     assert.equal(await page.getByRole('button',{name:'Ampliar encarte'}).count(),0);
