@@ -64,22 +64,28 @@ async function rebuild({id,release,scan,from,to,fill,brightness,warm}){
  const inkW=Math.round(pw*fill);
  const paper=await sharp(rotated).extract({left:start,top:0,width:end-start,height:meta.height})
  .resize(inkW,ph,{fit:'fill',kernel:'lanczos3'}).sharpen({sigma:1.0,m1:.25,m2:1.65,x1:2,y2:8,y3:10}).removeAlpha().raw().toBuffer();
- const out=Buffer.from(orig),pad=(pw-inkW)/2;
+ const out=Buffer.from(orig);
+ // Centre the actual printed title rather than the scan's asymmetric cut edges.
+ let sx=0,sw=0;for(let y=Math.round(ph*.34);y<Math.round(ph*.76);y++)for(let x=3;x<inkW-3;x++){const i=(y*inkW+x)*3;const l=lum(paper[i],paper[i+1],paper[i+2]);const w=Math.max(0,l-105);sx+=x*w;sw+=w;}
+ const center=sw?sx/sw:inkW/2;const pad=clamp(pw/2-center,-5,pw-inkW+5);
+ console.log('PRINT CENTRE',id,center,pad);
  for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
-  const xx=x-left,yy=y-top,v=Math.round(xx-pad),u=clamp(v<0?-v:v>=inkW?2*inkW-2-v:v,0,inkW-1),k=(yy*inkW+u)*3,i=(y*W+x)*3;
+  const xx=x-left,yy=y-top,v=Math.round(xx-pad),u=clamp(v,0,inkW-1),k=(yy*inkW+u)*3,i=(y*W+x)*3;
   // A measured luminance profile of the original photograph provides the
   // acrylic edge falloff; do not lay a flat rectangular color over it.
   const light=clamp((profile[xx]+5)/(base+5),.65,1.33);
   const alpha=smooth((xx+1)/14)*smooth((pw-xx)/14)*smooth((yy+1)/11)*smooth((ph-yy)/11);
   for(let c=0;c<3;c++){
-   const value=paper[k+c]*brightness*light+warm[c]*(.45+Math.max(0,light-1));
+   let ink=paper[k+c];
+   if(v<0||v>=inkW){let sum=0,n=0;for(let dy=-8;dy<=8;dy+=2)for(let dx=0;dx<3;dx++){const sy=clamp(yy+dy,0,ph-1),sx=v<0?dx:inkW-1-dx;sum+=paper[(sy*inkW+sx)*3+c];n++;}const t=smooth(Math.abs(v-u)/6);ink=ink*(1-t)+(sum/n)*t;}
+   const value=ink*brightness*light+warm[c]*(.45+Math.max(0,light-1));
    out[i+c]=Math.round(clamp(orig[i+c]*(1-alpha)+value*alpha));
   }
  }
  await save(id,out);
 }
-await rebuild({id:'permanent-waves',release:'189dbb9e-a7f6-3815-9b93-3734c0fe1513',scan:'22108421085',from:.9645,to:.998,fill:.90,brightness:.89,warm:[3,1,0]});
-await rebuild({id:'close-to-the-edge',release:'1725216e-1939-426d-9fa6-521b1ce8acfc',scan:'10789157634',from:.965,to:.998,fill:.90,brightness:.87,warm:[3,1,0]});
+await rebuild({id:'permanent-waves',release:'189dbb9e-a7f6-3815-9b93-3734c0fe1513',scan:'22108421085',from:.9625,to:.997,fill:.78,brightness:.89,warm:[3,1,0]});
+await rebuild({id:'close-to-the-edge',release:'1725216e-1939-426d-9fa6-521b1ce8acfc',scan:'10789157634',from:.962,to:.997,fill:.78,brightness:.87,warm:[3,1,0]});
 // Re-bake the physical cases using the identical improved spines.
 for(const slug of ['rush','permanent-waves','close-to-the-edge'])for(const suffix of ['.webp','-front.webp'])await rm('public/shelf-motion/'+slug+suffix,{force:true});
 await writeFile('public/albums/spines-v18.json',JSON.stringify({version:18,width:W,height:H,reference:'Original 2112 photograph; selective luminance sharpening; original printed spine scans with edge extension and measured photographic light field, no synthetic color bars.'},null,2)+'\n');
