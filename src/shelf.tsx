@@ -51,7 +51,8 @@ export function Shelf(props: {collection: Collection}) {
     shelfScroll = shelf.scrollTop;
     lastPicked = album.id;
     setPicked(album.id);
-    const next = () => { if (alive) navigate(galleryPath(album.id), {scroll:false}); };
+    let navigated = false;
+    const next = () => { if (alive && !navigated) { navigated = true; navigate(galleryPath(album.id), {scroll:false}); } };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || !flying.animate) {
       next();
       return;
@@ -63,8 +64,9 @@ export function Shelf(props: {collection: Collection}) {
     const thickness = Math.max(12, size * .085);
     Object.assign(flying.style, {
       width: size+'px', height: size+'px', left: (x-size/2)+'px', top: (y-size/2)+'px',
-      '--flight-thickness':thickness+'px', '--flight-color':album.color || '#292c31'
     });
+    flying.style.setProperty('--flight-thickness', thickness+'px');
+    flying.style.setProperty('--flight-color', album.color || '#292c31');
     const img = flying.querySelector('img')!;
     img.src = album.coverSmall || album.cover || '';
     const front = flying.querySelector<HTMLElement>('.shelf-flight-front')!;

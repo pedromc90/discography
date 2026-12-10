@@ -823,12 +823,6 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   // The about page opens from its link in the corner, where Close then takes over, and closes with
   // Close, Escape or the wordmark. Focus follows from one to the other if it got there by keyboard.
   const aboutShown = () => revealed() && pointer().opened < 0 && !aboutOpen() && !bookletOpen() && !leaving();
-  function openAbout() {
-    if (busy()) return;
-    const byKeyboard = aboutLink.matches(':focus-visible');
-    setAboutOpen(true);
-    if (byKeyboard) requestAnimationFrame(() => backButton.focus({ preventScroll: true }));
-  }
   function closeAbout() {
     const byKeyboard = document.activeElement === backButton && backByKeyboard;
     setAboutOpen(false);
