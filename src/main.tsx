@@ -1365,8 +1365,8 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
           inert={browsing() || pageArrows() ? undefined : true} onClick={() => (bookletOpen() ? scene?.turnPage(1) : scene?.step(1))} {...cursor.button}>→</button>
         <button class="case-action is-right" classList={{ 'is-shown': caseActions(), 'has-bubble': canBubble }} type="button" ref={listenButton}
           inert={caseActions() ? undefined : true} onClick={() => { if (!busy()) scene?.insert(); }} {...cursor.button}>Listen</button>
-        <a class="case-action store-link is-right" classList={{ 'is-shown': seated(), 'has-bubble': canBubble }} href={buyLink()} target="_blank" rel="noopener"
-          inert={seated() ? undefined : true} {...cursor.button}>Buy the CD</a>
+        <a class="case-action store-link is-right" classList={{ 'is-shown': seated(), 'has-bubble': canBubble }} href={selected().id === 'rush-2112' ? 'https://www.rush.com/albums/2112/' : buyLink()} target="_blank" rel="noopener"
+          inert={seated() ? undefined : true} {...cursor.button}>{selected().id === 'rush-2112' ? 'Lyrics / notes' : 'Buy the CD'}</a>
       </footer>
       {/* The about page: what the project is (no album count, so it holds whatever the collection
           has), and a credit at the bottom, as on the old title screen. Over the row, which fades out meanwhile and comes back as it was. */}

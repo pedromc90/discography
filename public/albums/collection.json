@@ -13,7 +13,7 @@
       "title": "2112",
       "year": "1976",
       "kind": "Studio album",
-      "cover": "",
+      "cover": "cover.webp",
       "color": "#171b29",
       "accent": "#c33540",
       "motif": "rings",
@@ -25,8 +25,7 @@
       "tracks": [
         {
           "title": "2112",
-          "length": 1233,
-          "apple": 1445877164
+          "length": 1233
         },
         {
           "title": "A Passage to Bangkok",
@@ -55,9 +54,19 @@
       },
       "sources": {
         "official": "https://www.rush.com/albums/2112/",
-        "booklet": "https://musicbrainz.org/release/800fea67-8a4a-48a0-bffb-07181549d2df/cover-art",
-        "bookletFormat": "Prototype: generated fallback artwork, not original CD scans."
-      }
+        "artwork": "https://cygnus-x1.net/links/rush/imagedb-2112.php",
+        "bookletFormat": "Reconstructed eight-page companion booklet with original artwork where available, original editorial text and track titles; not a scan of a single CD edition. Full lyrics linked on artist website."
+      },
+      "coverSmall": "cover-small.webp",
+      "disc": "disc.webp",
+      "discSmall": "disc-small.webp",
+      "back": "back.webp",
+      "bookletBack": "booklet-back.webp",
+      "bookletScans": [
+        "booklet/02.webp",
+        "booklet/03.webp",
+        "booklet/04.webp"
+      ]
     },
     {
       "id": "its-blitz",
