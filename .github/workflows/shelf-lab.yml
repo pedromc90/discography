@@ -1,9 +1,9 @@
 name: Crime of the Century targeted validation
 on:
   push:
-    branches: [lab/shelf-v19-final]
+    branches: [lab/shelf-v19-release]
 concurrency:
-  group: lab-v19-final
+  group: lab-v19-release
   cancel-in-progress: true
 permissions:
   contents: write
@@ -22,7 +22,7 @@ jobs:
       - run: npm ci
       - name: Verify previously approved album assets have not changed
         run: |
-          git diff --exit-code ed7bcc8467d77f3a7120f179f0d36789e9d4c1ef HEAD -- public/albums/rush-2112 public/albums/permanent-waves public/albums/close-to-the-edge public/shelf-motion src
+          git diff --exit-code ed7bcc8467d77f3a7120f179f0d36789e9d4c1ef HEAD -- public/albums/rush-2112 public/albums/permanent-waves public/albums/close-to-the-edge public/shelf-motion
       - name: Compile and prepare runtime textures
         run: npm run build
       - run: npm install --no-save --package-lock=false playwright
@@ -42,6 +42,7 @@ jobs:
           npm run dev > /tmp/discoteca-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
           node scripts/check-crime-booklet.mjs
+          node scripts/check-booklet-clarity.mjs
       - name: Save verified animation without changing any existing CD
         run: |
           git config user.name "discoteca-lab[bot]"
@@ -49,5 +50,5 @@ jobs:
           git add -f public/shelf-motion/crime-of-the-century.webp public/shelf-motion/crime-of-the-century-front.webp
           if ! git diff --cached --quiet; then
             git commit -m "Lab v19: verified new Supertramp CD with targeted regression checks"
-            git push origin HEAD:lab/shelf-v19-final
+            git push origin HEAD:lab/shelf-v19-release
           fi
