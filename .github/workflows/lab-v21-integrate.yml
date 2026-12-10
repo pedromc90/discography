@@ -1,0 +1,128 @@
+name: Lab v21 - Integrate visually reviewed Marillion CD
+on:
+  push:
+    branches: [lab/shelf-v20-script-for-a-jesters-tear]
+    paths: ['.github/workflows/lab-v21-integrate.yml']
+concurrency:
+  group: lab-v21-integration
+  cancel-in-progress: false
+permissions:
+  actions: read
+  contents: write
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify stable baseline
+        run: git diff --exit-code 9bf1f5d7c625e1217a4e701af833341bf08bf22f HEAD -- public/albums public/shelf-motion src
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48611698091
+          name: script-for-a-jesters-tear-texture-candidate
+          path: public/albums/script-for-a-jesters-tear
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Retrieve verified pressing metadata
+        run: |
+          curl --fail --retry 3 --retry-delay 2 -A 'DiscotecaLab/1.0 (https://github.com/pedromc90/discography)' 'https://musicbrainz.org/ws/2/release/c1c5b794-e525-4005-9dc2-6178803630ce?inc=recordings+release-groups+labels&fmt=json' -o /tmp/v21-release.json
+      - name: Integrate reviewed candidate and only the new catalog entry
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile,access,mkdir} from 'node:fs/promises';
+          import sharp from 'sharp';
+          const p='public/albums/collection.json',cfg=JSON.parse(await readFile(p,'utf8'));
+          const release=JSON.parse(await readFile('/tmp/v21-release.json','utf8'));assert.equal(release.id,'c1c5b794-e525-4005-9dc2-6178803630ce');assert.equal(release.media.length,1);assert.equal(release.media[0].tracks.length,6);const tracks=release.media[0].tracks.map(t=>({title:t.title,length:Math.round(t.length/1000)}));assert.ok(tracks.every(t=>t.length>0));const album={id:'script-for-a-jesters-tear',artist:'Marillion',title:"Script for a Jester's Tear",year:'1983',kind:'Studio album',cover:'cover.webp',coverSmall:'cover-small.webp',disc:'disc.webp',discSmall:'disc-small.webp',back:'back.webp',bookletBack:'booklet-back.webp',bookletScans:[],bookletHD:Array.from({length:8},(_,i)=>'booklet-hd/'+String(i+1).padStart(2,'0')+'.webp'),bookletPageCount:8,bookletFit:'contain',bookletPartial:false,color:'#25201b',accent:'#ca472e',motif:'waves',spotify:'5mbtDQJwsioLCEGIT1cbOJ',tracks,musicbrainz:{releaseGroup:release['release-group'].id,release:release.id},sources:{official:'https://www.marillion.com/music/albums/script.htm',artwork:'https://musicbrainz.org/release/'+release.id+'/cover-art',edition:'EMI UK 1987-02, CDP 7 46237 2',bookletFormat:'All eight printed pages visually verified, outer 8/1 and inner 2/3,4/5,6/7.',bookletHDMethod:'Original scans, Lanczos resize and conservative sharpening, 4096px textures.',tray:'No separate tray image archived for this pressing; existing renderer fallback, not fabricated artwork.',spotifyEdition:'1997 remaster; original six tracks in physical catalog',sourceArtifact:16435022346,candidateArtifact:16435048505}};
+          assert.ok(!cfg.albums.some(a=>a.id===album.id));
+          const root='public/albums/'+album.id;
+          for(const f of ['cover.webp','cover-small.webp','back.webp','disc.webp','disc-small.webp','spine.webp','booklet-back.webp']) await access(root+'/'+f);
+          await mkdir(root+'/booklet-preview',{recursive:true});
+          for(const f of album.bookletHD){
+            const m=await sharp(root+'/'+f).metadata();assert.equal(m.width,4096);assert.equal(m.height,4096);
+            await sharp(root+'/'+f).resize(1536,1536,{kernel:'lanczos3'}).sharpen({sigma:.85,m1:.25,m2:1.8,x1:2,y2:8,y3:12}).webp({quality:94}).toFile(root+'/booklet-preview/'+f.split('/').at(-1));
+          }
+          const proof=JSON.parse(await readFile(root+'/source-review.json','utf8'));
+          proof.status='Visually approved: individual photographic spine, cover, disc, back and all eight booklet pages; runtime validation required.';
+          proof.reviewArtifact=16435048505;
+          await writeFile(root+'/source-review.json',JSON.stringify(proof,null,2)+'\n');
+          cfg.albums.push(album);await writeFile(p,JSON.stringify(cfg,null,2)+'\n');
+          JS
+      - name: Compile runtime
+        run: npm run build
+      - run: npm install --no-save --package-lock=false playwright
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install chromium
+      - name: Start single Vite server
+        run: |
+          npm run dev >/tmp/discoteca-vite.log 2>&1 &
+          echo $! >/tmp/discoteca-vite.pid
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5173/ >/dev/null
+      - name: Generate only missing physical motion atlas
+        run: |
+          node scripts/bake-shelf-cases.mjs
+      - name: Test shelf motion, opening, return, and neighbor
+        run: |
+          NEW_ALBUM_ID=script-for-a-jesters-tear node scripts/check-album-addition.mjs
+      - name: Verify 8 pages, physical page turns and Retina on phone and desktop
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']});
+          try{
+           for(const [width,height,dpr,mobile] of [[390,844,3,true],[1024,768,2,false]]){
+            const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr,hasTouch:mobile,isMobile:mobile});
+            const errors=[];page.on('pageerror',e=>errors.push(e.message));
+            await page.goto('http://127.0.0.1:5173/#/script-for-a-jesters-tear/booklet');
+            await page.waitForFunction(()=>window.scene?.bookletShown&&window.scene.magazine?.pageCount===8,undefined,{timeout:240000});
+            await page.waitForFunction(()=>{const s=window.scene;return s.magazine.visiblePages.every(n=>s.cases[s.reading].bookletSources[n].image?.width===4096)},undefined,{timeout:240000});
+            await page.waitForFunction(()=>!window.scene.viewBusy(),undefined,{timeout:240000});
+            assert.equal(await page.evaluate(()=>window.scene.renderer.getPixelRatio()),dpr);
+            await page.evaluate(()=>window.scene.turnPage(1));
+            await page.waitForFunction(()=>{const s=window.scene;return s.magazine.visiblePages.some(n=>n>0)&&s.magazine.visiblePages.every(n=>s.cases[s.reading].bookletSources[n].image?.width===4096)},undefined,{timeout:240000});
+            assert.deepEqual(errors,[]);console.log('PASS 8-page physical Retina booklet',width,height,dpr);await page.close();
+           }
+          }finally{await browser.close();}
+          JS
+      - name: Confirm prior album assets and catalog entries are unchanged
+        run: |
+          git diff --exit-code 9bf1f5d7c625e1217a4e701af833341bf08bf22f -- public/albums/rush-2112 public/albums/close-to-the-edge public/albums/permanent-waves public/albums/crime-of-the-century public/albums/misplaced-childhood src
+          git diff --exit-code 9bf1f5d7c625e1217a4e701af833341bf08bf22f -- public/shelf-motion
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {readFile} from 'node:fs/promises';
+          const old=JSON.parse(execFileSync('git',['show','9bf1f5d7c625e1217a4e701af833341bf08bf22f:public/albums/collection.json'],{encoding:'utf8'}));
+          const current=JSON.parse(await readFile('public/albums/collection.json','utf8'));
+          assert.deepEqual(current.albums.slice(0,-1),old.albums);
+          assert.equal(current.albums.at(-1).id,'script-for-a-jesters-tear');
+          JS
+      - name: Save only reviewed and validated new album
+        run: |
+          git config user.name "discoteca-lab[bot]"
+          git config user.email "discoteca-lab[bot]@users.noreply.github.com"
+          git add -f public/albums/script-for-a-jesters-tear public/albums/collection.json public/shelf-motion/script-for-a-jesters-tear.webp public/shelf-motion/script-for-a-jesters-tear-front.webp
+          git diff --cached --stat
+          git commit -m "Lab v21: visually reviewed Script for a Jester's Tear, full 8-page booklet and tested physical motion"
+          git push origin HEAD:lab/shelf-v20-script-for-a-jesters-tear
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: script-for-a-jesters-tear-integration-diagnostics
+          path: |
+            /tmp/discoteca-vite.log
+            public/shelf-motion/script-for-a-jesters-tear*.webp
+            public/albums/collection.json
+          retention-days: 14
