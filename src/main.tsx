@@ -395,6 +395,7 @@ interface Previews {
   importAudio(files: File[]): void;
   localAudio: Accessor<boolean>;
   playing: Accessor<boolean>;
+  previewEnded: Accessor<boolean>;
 }
 
 // The player view's 30-second previews. The player's buttons (and the transport row, which presses
@@ -440,6 +441,7 @@ function createPreviews(options: {
   const [state, setState] = createSignal<PreviewState>('stopped');
   const [seconds, setSeconds] = createSignal(0);
   const [failed, setFailed] = createSignal(false);
+  const [previewEnded, setPreviewEnded] = createSignal(false);
   const tracks = () => options.album().tracks ?? [];
   const [localAlbum, setLocalAlbum] = createSignal('');
   const [localFiles, setLocalFiles] = createSignal<File[]>([]);
@@ -552,7 +554,17 @@ function createPreviews(options: {
     node.onended = () => {
       if (node !== source) return;
       source = null;
+      node.disconnect();
       window.clearInterval(clock);
+      if (!localAudio()) {
+        offset = 0;
+        setSeconds(0);
+        setState('paused');
+        announcePlaying(false);
+        options.onDisplay(index + 1, 0);
+        setPreviewEnded(true);
+        return;
+      }
       const next = nextTrack(index);
       if (next >= 0) void play(next, true, false);
       else stop();
@@ -578,6 +590,7 @@ function createPreviews(options: {
   };
 
   function stop() {
+    setPreviewEnded(false);
     request++;
     lastSelectionAt = -Infinity;
     stopSource();
@@ -597,6 +610,7 @@ function createPreviews(options: {
   // is fetched and decoded first (loading). `pressed` is false when a track follows on its own.
   async function play(index: number, autoplay = true, pressed = true) {
     if (!hasTrack(index)) return;
+    setPreviewEnded(false);
     diag.log(`play(${index}) autoplay=${autoplay} ready=${buffers.has(index)} state=${state()}`);
     const same = index === current() && state() !== 'stopped';
     if (autoplay && same && state() === 'playing') return pause();
@@ -717,6 +731,7 @@ function createPreviews(options: {
     playable: () => nextTrack(-1) >= 0,
     localAudio,
     playing: () => state() === 'playing',
+    previewEnded,
     importAudio: (files: File[]) => {
       stop();
       setFailed(false);
@@ -1395,7 +1410,10 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
             <span class="transport-track-title">{selected().tracks?.[trackShown()]?.title}</span>
           </Show>
         </p>
-        <Show when={previews.failed()}><p class="transport-note" role="status">Song previews couldn't be loaded. Try again in a moment.</p></Show>
+        <Show when={!previews.localAudio()}>
+          <p class="transport-note preview-note" role="status">{previews.previewEnded() ? 'Prévia encerrada · avance ou repita a faixa' : 'Prévia de 30 s'}</p>
+        </Show>
+        <Show when={previews.failed()}><p class="transport-note" role="status">Não foi possível carregar a faixa.</p></Show>
       </div>
       {/* The caption, with controls level with it either side. On the row it opens the album in front
           (Tab reaches it between the arrows); in the other views it only names it, Booklet and Listen
@@ -1436,6 +1454,9 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
         <button class="case-action is-right" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} type="button"
           inert={seated() && !pointer().bookletOut ? undefined : true} onClick={() => { if (!busy()) scene?.openBooklet(); }} {...cursor.button}>Encarte</button>
       </footer>
+      <Show when={selected().id === 'rush-2112' && seated() && pointer().bookletOut}>
+        <a class="corner-button github-link is-shown" href="https://cygnus-x1.net/links/rush/albums-2112.php" target="_blank" rel="noopener">Letras ↗</a>
+      </Show>
       <Show when={readerOpen()}>
         <section class="listening-reader" role="dialog" aria-label="Encarte durante a reprodução" aria-modal="true">
           <header class="reader-head">
@@ -1460,7 +1481,8 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
               <Show when={!localScans().length}><span>Encarte de 1997: páginas internas ainda não verificadas.</span></Show>
               <label class="reader-import">Importar páginas<input type="file" accept="image/*" multiple onChange={importReaderScans}/></label>
               <a href="https://musicbrainz.org/release/f5c98d12-ab79-4f62-8592-115a2b70f58d/cover-art" target="_blank" rel="noopener">Acervo 1997 ↗</a>
-              <a href="https://www.rush.com/albums/2112/" target="_blank" rel="noopener">Letras oficiais ↗</a>
+              <a href="https://cygnus-x1.net/links/rush/albums-2112.php" target="_blank" rel="noopener">Letras · Cygnus-X1 ↗</a>
+              <a href="https://cygnus-x1.net/links/rush/imagedb-2112.php" target="_blank" rel="noopener">Galeria ↗</a>
               <Show when={scanError()}><span role="status">{scanError()}</span></Show>
             </div>
           </Show>

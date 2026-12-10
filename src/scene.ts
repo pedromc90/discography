@@ -3476,6 +3476,7 @@ export class GalleryScene {
     }
     const disc = item.disc.group;
     item.body.add(disc);
+    disc.visible = true;
     item.discRest.decompose(disc.position, disc.quaternion, disc.scale);
     disc.renderOrder = 0;
     item.disc.blur.value = 0;
@@ -4522,7 +4523,8 @@ export class GalleryScene {
   private updatePlayer(dt: number) {
     const t = this.listen;
     const pan = viewPan(t);
-    const readerPan = ease.power3InOut(clamp(this.read, 0, 1));
+    // Clear the player before the paper enters its path; reverse the order on closing.
+    const readerPan = ease.power3InOut(clamp(this.read / 0.23, 0, 1));
     const start = bookletPanStart(this.lidAngle, this.bookletSide);
     const bookletAway = viewPan(this.read - start + C.viewPanFrom);
     const away = Math.max(pan, bookletAway);
@@ -4605,7 +4607,7 @@ export class GalleryScene {
     axis.set(0, 1, 0).applyQuaternion(player.quaternion);
     seatPosition.addScaledVector(axis, C.insertHover * (1 - drop));
     const disc = item.disc.group;
-    disc.visible = readerPan < 0.999;
+    disc.visible = player.visible;
     disc.position.lerpVectors(trayPosition, seatPosition, carry);
     disc.quaternion.slerpQuaternions(trayQuaternion, seatQuaternion, carry);
     disc.scale.setScalar(trayScale.x + (seatScale.x - trayScale.x) * carry);
