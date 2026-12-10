@@ -1,7 +1,8 @@
 import { createSignal, onCleanup } from 'solid-js';
 import type { PlayerButton } from './scene';
 const clientId='119ae1050ddd4c1f8c9aa14a00bfa9c5';
-const redirectUri='https://pedromc90.github.io/discography/';
+// Lab OAuth callback returns to the same deployment, not the stable site.
+const redirectUri=import.meta.env.VITE_SPOTIFY_REDIRECT_URI || (location.origin + location.pathname);
 const tokenKey='discoteca.spotify.token.v1',authKey='discoteca.spotify.auth.v1';
 type Token={access_token:string;refresh_token?:string;expires_in:number;expiresAt:number};
 type Track={name:string;artists:{name:string}[];album:{name:string;uri:string;images:{url:string}[]};uri:string;duration_ms:number};

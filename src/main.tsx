@@ -1277,7 +1277,7 @@ function Gallery(props: { collection: Collection }) {
       const a = event.composedPath().find(node => node instanceof HTMLAnchorElement) as HTMLAnchorElement | undefined;
       if (!a) return;
       const href = a.getAttribute('href') ?? '';
-      const album = href.match(/#\\/(rush-2112|its-blitz)\\/open$/)?.[1];
+      const album = [...allowed].find(id => href.endsWith('#/' + id + '/open'));
       if (album) { event.preventDefault(); openFromShelf(album); }
       else if (href.startsWith('#')) { event.preventDefault(); selectShelfState(href.slice(1)); }
     });
