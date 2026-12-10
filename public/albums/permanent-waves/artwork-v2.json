@@ -1,0 +1,20 @@
+{
+  "release": "189dbb9e-a7f6-3815-9b93-3734c0fe1513",
+  "ids": {
+    "cover": "22108419446",
+    "back": "22108421085",
+    "disc": "22108421928",
+    "booklet": [
+      "22108422677",
+      "22108423517"
+    ],
+    "tray": "22108424455"
+  },
+  "order": "Outer foldout identified by cover similarity; inner panels left to right, remaining outer panel(s), rear panel.",
+  "best": {
+    "score": 5.452473958333333,
+    "i": 0,
+    "j": 2
+  },
+  "pageCount": 6
+}

@@ -144,6 +144,82 @@
         "booklet-hd/07.webp",
         "booklet-hd/08.webp"
       ]
+    },
+    {
+      "id": "permanent-waves",
+      "artist": "Rush",
+      "title": "Permanent Waves",
+      "year": "1980",
+      "kind": "Studio album",
+      "cover": "cover.webp",
+      "coverSmall": "cover-small.webp",
+      "disc": "disc.webp",
+      "discSmall": "disc-small.webp",
+      "back": "back.webp",
+      "bookletBack": "booklet-back.webp",
+      "bookletScans": [],
+      "bookletHD": [
+        "booklet-hd/01.webp",
+        "booklet-hd/02.webp",
+        "booklet-hd/03.webp",
+        "booklet-hd/04.webp",
+        "booklet-hd/05.webp",
+        "booklet-hd/06.webp"
+      ],
+      "bookletPageCount": 6,
+      "bookletFit": "contain",
+      "bookletPartial": true,
+      "color": "#b0a89b",
+      "accent": "#8a3832",
+      "motif": "waves",
+      "spotify": "3nUNxSh2szhmN7iifAKv5i",
+      "tracks": [
+        {
+          "title": "The Spirit of Radio",
+          "length": 300
+        },
+        {
+          "title": "Freewill",
+          "length": 324
+        },
+        {
+          "title": "Jacob’s Ladder",
+          "length": 451
+        },
+        {
+          "title": "Entre Nous",
+          "length": 277
+        },
+        {
+          "title": "Different Strings",
+          "length": 228
+        },
+        {
+          "title": "Natural Science",
+          "length": 560
+        }
+      ],
+      "musicbrainz": {
+        "releaseGroup": "664ffb4c-8178-3f99-b0d3-0bab3a51f793",
+        "release": "189dbb9e-a7f6-3815-9b93-3734c0fe1513"
+      },
+      "sources": {
+        "official": "https://www.rush.com/albums/permanent-waves/",
+        "artwork": "https://musicbrainz.org/release/189dbb9e-a7f6-3815-9b93-3734c0fe1513/cover-art",
+        "edition": "Mercury UK 1997, 534 630-2",
+        "bookletFormat": "Outer foldout identified by cover similarity; inner panels left to right, remaining outer panel(s), rear panel.",
+        "bookletHDMethod": "Original scans, Lanczos resizing and conservative luminance sharpening; no invented artwork.",
+        "scanIds": {
+          "cover": "22108419446",
+          "back": "22108421085",
+          "disc": "22108421928",
+          "booklet": [
+            "22108422677",
+            "22108423517"
+          ],
+          "tray": "22108424455"
+        }
+      }
     }
   ]
 }
