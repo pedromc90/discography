@@ -3580,6 +3580,13 @@ export class GalleryScene {
 
   // Fill the existing booklet's blank sheets with its interior scans, with an extra blank side
   // when needed to put the back cover on the back. No interior images are fetched before opening.
+  // Local booklet scans can replace the interiors when the physical booklet is back in its case.
+  invalidateBooklet(index: number) {
+    const item = this.cases[index];
+    if (!item || this.reading >= 0) return;
+    item.bookletLoaded = false;
+  }
+
   private loadBooklet(index: number) {
     const item = this.cases[index];
     if (item.bookletLoaded) return;

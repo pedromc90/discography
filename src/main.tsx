@@ -396,6 +396,7 @@ interface Previews {
   localAudio: Accessor<boolean>;
   playing: Accessor<boolean>;
   previewEnded: Accessor<boolean>;
+  stop(): void;
 }
 
 // The player view's 30-second previews. The player's buttons (and the transport row, which presses
@@ -732,6 +733,7 @@ function createPreviews(options: {
     localAudio,
     playing: () => state() === 'playing',
     previewEnded,
+    stop,
     importAudio: (files: File[]) => {
       stop();
       setFailed(false);
@@ -865,7 +867,10 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     onPlaying: (playing) => { diag.log(`onPlaying(${playing})`); scene?.setPlaying(playing); }, onDisplay: (track, seconds) => scene?.setDisplay(track, seconds),
   });
   // Independent reader overlay: keep the physical disc seated and the preview engine active.
+  const [spotifyOpen, setSpotifyOpen] = createSignal(false);
   const [readerOpen, setReaderOpen] = createSignal(false);
+  const openSpotify = () => { previews.stop(); setReaderOpen(false); setSpotifyOpen(true); };
+  createEffect(() => { if (!seated()) setSpotifyOpen(false); });
   const [readerIndex, setReaderIndex] = createSignal(0);
   const [localScans, setLocalScans] = createSignal<string[]>([]);
   const [scanError, setScanError] = createSignal('');
@@ -878,6 +883,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     const files = Array.from(input.files ?? []).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     const count = selected().tracks?.length ?? 0;
     if (!count || files.length !== count) { setAudioImportError('Selecione as ' + count + ' faixas em arquivos separados, numeradas na ordem do CD.'); return; }
+    setSpotifyOpen(false);
     previews.importAudio(files);
     setAudioImportError('');
   };
@@ -904,8 +910,10 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     if (!files.length) { setScanError('Selecione imagens das páginas do encarte.'); return; }
     localScans().forEach(url => URL.revokeObjectURL(url));
     setLocalScans(files.map(file => URL.createObjectURL(file)));
+    bookletCache.delete('rush-2112');
+    scene?.invalidateBooklet(albums.findIndex(a => a.id === 'rush-2112'));
     setReaderIndex(0);
-    setScanError('');
+    setScanError('Páginas internas importadas. Feche Arquivos e abra o encarte 3D.');
   };
   createEffect(() => { if (!seated()) setReaderOpen(false); });
   onCleanup(() => { clearTimeout(readerTimer); localScans().forEach(url => URL.revokeObjectURL(url)); });
@@ -1238,7 +1246,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
       if (event.key === 'Home') { event.preventDefault(); scene.turnTo(0); }
       if (event.key === 'End') { event.preventDefault(); scene.turnTo(bookletPage().count - 1); }
       if (event.key === 'Escape') { event.preventDefault(); back(); }
-      if (event.key === ' ' && listening() && !(event.target as Element | null)?.closest?.('button, a, input, textarea, select')) { event.preventDefault(); previews.toggle(); }
+      if (event.key === ' ' && listening() && !spotifyOpen() && !(event.target as Element | null)?.closest?.('button, a, input, textarea, select')) { event.preventDefault(); previews.toggle(); }
       return;
     }
     // On its way back nothing else works yet.
@@ -1261,7 +1269,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     // In the player view Space plays and pauses; Enter on an open case puts its disc in the player.
     if (event.key === ' ' && !onControl) {
       event.preventDefault();
-      if (listening()) { if (seated()) previews.toggle(); }
+      if (listening()) { if (seated() && !spotifyOpen()) previews.toggle(); }
       else if (!busy()) scene.toggle();
     }
     if (event.key === 'Enter' && !onControl && !listening()) {
@@ -1311,13 +1319,17 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
       openOnReveal: linked.mode !== null && albums[startIndex]?.id === linked.album,
       listenOnReveal: linked.mode === 'listen',
       readOnReveal: linked.mode === 'booklet',
-      bookletPages: (index) => bookletPages(albums[index]),
+      bookletPages: (index) => {
+        const album = albums[index];
+        if (album.id === 'rush-2112' && localScans().length) return bookletPages({...album, bookletScans: localScans()});
+        return bookletPages(album);
+      },
       onPage: (first, last, count, loops) => setBookletPage({ first, last, count, loops }),
       onProgress: (loaded, total) => setLoading({ loaded, total }),
       onPointer: setPointer,
       onPlayerButton: (button) => {
         pressTwin(button);
-        previews.button(button);
+        if (!spotifyOpen()) previews.button(button);
       },
       onReady: () => {
         setReady(true);
@@ -1392,8 +1404,8 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
       {/* Under the player: its four buttons again, with the same symbols, once the disc has landed.
           They press the player's own buttons (so those move too), and keyboard focus on one lights
           its symbol on the player. */}
-      <div class="transport" classList={{ 'is-shown': seated(), 'is-reading': pointer().bookletOut, 'has-bubble': canBubble }} style={{ top: pointer().bookletOut ? undefined : transportTop() === null ? undefined : `${transportTop()}px` }}
-        role="group" aria-label="Player" inert={seated() ? undefined : true} {...cursor.surface}>
+      <div class="transport" classList={{ 'is-shown': seated() && !spotifyOpen(), 'is-reading': pointer().bookletOut, 'has-bubble': canBubble }} style={{ top: pointer().bookletOut ? undefined : transportTop() === null ? undefined : `${transportTop()}px` }}
+        role="group" aria-label="Player" inert={seated() && !spotifyOpen() ? undefined : true} {...cursor.surface}>
         <div class="transport-buttons" data-bubble-group>
           <For each={PLAYER_BUTTONS}>{(kind) => (
             <button class="transport-button" classList={{ 'is-pressed': pressed() === kind, 'has-bubble': canBubble }} type="button" ref={(element) => { if (kind === 'play') playButton = element; }}
@@ -1431,8 +1443,8 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
               inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>Apple</a>
           </Show>
           <Show when={selected().spotify}>
-            <a class="case-action store-link" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} href={spotifyLink()} target="_blank" rel="noopener"
-              inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>Spotify</a>
+            <button class="case-action store-link" type="button" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} onClick={openSpotify}
+              inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>Spotify</button>
           </Show>
         </span>
         <button class="album-arrow is-prev" ref={prevArrow} classList={{ 'is-shown': browsing() || pageArrows(), 'has-bubble': canBubble }} type="button"
@@ -1457,6 +1469,12 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
       <Show when={selected().id === 'rush-2112' && seated() && pointer().bookletOut}>
         <a class="corner-button github-link is-shown" href="https://cygnus-x1.net/links/rush/albums-2112.php" target="_blank" rel="noopener">Letras ↗</a>
       </Show>
+      <Show when={spotifyOpen() && selected().spotify}>
+        <aside class="spotify-dock" aria-label="Player oficial Spotify">
+          <div class="spotify-dock-head"><a href={spotifyLink()} target="_blank" rel="noopener">Abrir no Spotify ↗</a><button type="button" onClick={() => setSpotifyOpen(false)} aria-label="Fechar Spotify">×</button></div>
+          <iframe title="Spotify — álbum" src={`https://open.spotify.com/embed/album/${selected().spotify}`} width="100%" height="152" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="eager" />
+        </aside>
+      </Show>
       <Show when={readerOpen()}>
         <section class="listening-reader" role="dialog" aria-label="Encarte durante a reprodução" aria-modal="true">
           <header class="reader-head">
@@ -1478,8 +1496,8 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
           </div>
           <Show when={selected().id === 'rush-2112'}>
             <div class="reader-sources">
-              <Show when={!localScans().length}><span>Encarte de 1997: páginas internas ainda não verificadas.</span></Show>
-              <label class="reader-import">Importar páginas<input type="file" accept="image/*" multiple onChange={importReaderScans}/></label>
+              <Show when={!localScans().length}><span>Encarte de 1997: páginas internas ainda não verificadas. Importe apenas as páginas internas, numeradas na ordem do CD.</span></Show>
+              <label class="reader-import">Importar páginas internas<input type="file" accept="image/*" multiple onChange={importReaderScans}/></label>
               <a href="https://musicbrainz.org/release/f5c98d12-ab79-4f62-8592-115a2b70f58d/cover-art" target="_blank" rel="noopener">Acervo 1997 ↗</a>
               <a href="https://cygnus-x1.net/links/rush/albums-2112.php" target="_blank" rel="noopener">Letras · Cygnus-X1 ↗</a>
               <a href="https://cygnus-x1.net/links/rush/imagedb-2112.php" target="_blank" rel="noopener">Galeria ↗</a>
@@ -1489,7 +1507,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
           <div class="reader-audio-source">
             <label class="reader-import">Carregar áudio do CD<input type="file" accept="audio/*,.flac,.m4a,.mp3,.wav,.ogg" multiple onChange={importAlbumAudio}/></label>
             <span>{previews.localAudio() ? 'Áudio local · faixas completas' : 'Apple Music · prévias de 30 s'}</span>
-            <Show when={selected().spotify}><a href={spotifyLink()} target="_blank" rel="noopener">Spotify ↗</a></Show>
+            <Show when={selected().spotify}><button type="button" onClick={openSpotify}>Spotify</button></Show>
             <Show when={selected().id !== 'rush-2112'}><a href={buyLink()} target="_blank" rel="noopener">CD ↗</a></Show>
             <Show when={audioImportError()}><span role="status">{audioImportError()}</span></Show>
             <Show when={previews.failed()}><span role="status">Não foi possível reproduzir esta faixa.</span></Show>
