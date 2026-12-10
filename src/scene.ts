@@ -2957,14 +2957,14 @@ export class GalleryScene {
 
   // The shelf uses the very same moulded shells, millimetre dimensions and plastic
   // shader as the reader. A small independent canvas keeps the reader/player intact.
-  createShelfCasePreview() {
-    const renderer = new THREE.WebGLRenderer({alpha:true, antialias:true, powerPreference:'low-power'});
+  createShelfCasePreview(width = 420) {
+    const renderer = new THREE.WebGLRenderer({alpha:true, antialias:true, preserveDrawingBuffer:true, powerPreference:'low-power'});
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = C.exposure;
     renderer.setPixelRatio(1);
-    const width = 640, height = Math.round(width * C.caseHeight / C.caseWidth);
+    const height = Math.round(width * C.caseHeight / C.caseWidth);
     renderer.setSize(width, height, false);
     const stage = new THREE.Scene();
     const source = new THREE.CanvasTexture(makeEnvironmentCanvas());
@@ -3002,11 +3002,33 @@ export class GalleryScene {
     const lid = new THREE.Mesh(this.shared.geometries.lidShell,plastic);
     lid.position.x=CASE.hingeX*MM;
     body.add(insert,tray,cover,base,lid);
+    // The source photographed spine is retained on the physical hinge edge.
+    // Its lighting is already baked into the original photograph.
+    const spineGeometry = new THREE.PlaneGeometry(C.caseDepth*MM,C.caseHeight*MM);
+    const spineMaterial = new THREE.MeshBasicMaterial({side:THREE.FrontSide,toneMapped:false});
+    const spine = new THREE.Mesh(spineGeometry,spineMaterial);
+    spine.rotation.y=-Math.PI/2;
+    spine.position.x=-(C.caseWidth/2+0.06)*MM;
+    spine.visible=false;
+    body.add(spine);
     const canvas=renderer.domElement;
     canvas.setAttribute('aria-hidden','true');
     canvas.className='physical-shelf-case';
     return {
       canvas,
+      setSpine: (image:HTMLImageElement) => {
+        spineMaterial.map?.dispose();
+        spineMaterial.map=new THREE.Texture(image);
+        spineMaterial.map.colorSpace=THREE.SRGBColorSpace;
+        spineMaterial.map.needsUpdate=true;
+        spineMaterial.needsUpdate=true;
+        spine.visible=true;
+      },
+      resize: (size:number) => {
+        const h=Math.round(size*C.caseHeight/C.caseWidth);
+        renderer.setSize(size,h,false);
+        camera.aspect=size/h;camera.updateProjectionMatrix();
+      },
       draw: (id:string,yaw:number) => {
         const item=this.cases[this.albums.findIndex(album=>album.id===id)];
         if(!item?.artLoaded || !item.prints.cover.map || renderer.getContext().isContextLost())return false;
@@ -3017,11 +3039,15 @@ export class GalleryScene {
         // environment reflection follows the normals, never the printed image.
         const front=Math.max(0,Math.cos(yaw));
         body.rotation.set(-0.20*front,yaw,0,'YXZ');
+        // A smooth correction for the wider photographic spine, vanishing
+        // as the face becomes visible. The frontal dimensions remain true.
+        body.scale.z=1+0.30*Math.pow(Math.abs(Math.sin(yaw)),8);
         renderer.render(stage,camera);
         return true;
       },
       destroy: () => {
         geometry.dispose();print.dispose();insertPrint.dispose();trayMaterial.dispose();plastic.dispose();
+        spineGeometry.dispose();spineMaterial.map?.dispose();spineMaterial.dispose();
         environment.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();
       }
     };

@@ -11,6 +11,7 @@ import { createSpotify, prepareSpotify } from './spotify';
 import './style.css';
 import './shelf-integration.css';
 import shelfMarkup from './shelf-markup.html?raw';
+import { ShelfMotion } from './shelf-motion';
 
 const repository = 'https://github.com/dmtrbrl/discography';
 
@@ -423,7 +424,7 @@ function bookletPages(album: Album) {
   return pages;
 }
 
-function App(props: { collection: Collection; link: GalleryLink; jump: () => GalleryLink | null; onPath: (path: string) => void; shelfVisible: Accessor<boolean>; fromShelf: Accessor<boolean>; onShelf: () => void; onScene: (scene: GalleryScene) => void }) {
+function App(props: { collection: Collection; link: GalleryLink; jump: () => GalleryLink | null; onPath: (path: string) => void; shelfVisible: Accessor<boolean>; fromShelf: Accessor<boolean>; onShelf: () => void }) {
   const { albums, theme } = props.collection;
   let stage!: HTMLDivElement;
   let scene: GalleryScene | undefined;
@@ -946,7 +947,6 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
         if (reducedMotion) reveal();
       },
     });
-    props.onScene(scene);
     // The dev server hands the scene to scripted checks (the scripts in scripts/, see the README), and
     // shows a slow motion control for its animations.
     if (import.meta.env.DEV) {
@@ -1230,71 +1230,32 @@ function Gallery(props: { collection: Collection }) {
   const [fromShelf, setFromShelf] = createSignal(false);
   let shelfHost!: HTMLDivElement;
   let cabinet: ShadowRoot | undefined;
-  let readerScene: GalleryScene | undefined;
-  let physical: ReturnType<GalleryScene['createShelfCasePreview']> | undefined;
-  let flightFrame = 0;
-  let activeFlight: HTMLElement | undefined;
-  let renderUnavailable = false;
-  let lastDraw = -Infinity;
-  function clearFlight() {
-    cancelAnimationFrame(flightFrame);flightFrame=0;
-    if(activeFlight)activeFlight.style.opacity='';
-    activeFlight=undefined;
-    if(physical)physical.canvas.style.display='none';
-    delete shelfHost?.dataset.physicalCase;
-  }
-  function renderFlight(now:number) {
-    flightFrame=0;
-    const state=shelfHost.dataset.shelfState || '';
-    const slug=state.replace('return-','');
-    if(!shelfVisible() || !cabinet || !['rush','blitz'].includes(slug)) {clearFlight();return;}
-    const flight=cabinet.querySelector<HTMLElement>('.flight-'+slug);
-    const shelf=cabinet.querySelector<HTMLElement>('.shelf');
-    if(!flight || !shelf)return;
-    if(activeFlight && activeFlight!==flight)activeFlight.style.opacity='';
-    activeFlight=flight;
-    if(readerScene && !renderUnavailable && !physical) {
-      try {
-        physical=readerScene.createShelfCasePreview();
-        Object.assign(physical.canvas.style,{position:'absolute',zIndex:'4',pointerEvents:'none',display:'none',transform:'translate(-50%,-50%)'});
-        shelf.append(physical.canvas);
-      } catch(error) {renderUnavailable=true;console.warn('Physical shelf case unavailable',error);}
-    }
-    const style=getComputedStyle(flight);
-    if(physical && style.display!=='none' && style.visibility!=='hidden') {
-      const matrix=new DOMMatrixReadOnly(style.transform);
-      const yaw=Math.atan2(-matrix.m13,matrix.m11);
-      const scale=Math.hypot(matrix.m11,matrix.m13);
-      const blend=Math.max(0,Math.min(1,(Math.PI/2-Math.abs(yaw))/.22));
-      const canvas=physical.canvas;
-      if(blend>0.001 && (now-lastDraw>=25 || canvas.style.display==='none')) {
-        try {
-          if(physical.draw(slug==='rush'?'rush-2112':'its-blitz',yaw)) {
-            lastDraw=now;canvas.style.display='block';shelfHost.dataset.physicalCase=slug;
-          }
-        } catch(error) {renderUnavailable=true;physical.destroy();physical=undefined;flight.style.opacity='';console.warn('Physical case draw unavailable',error);}
-      }
-      if(physical && canvas.style.display==='block') {
-        canvas.style.left=flight.offsetLeft+'px';
-        canvas.style.top=(flight.offsetTop+flight.offsetHeight/2)+'px';
-        canvas.style.width=(flight.offsetWidth*scale*1.08)+'px';
-        canvas.style.height=(flight.offsetHeight*scale*1.08)+'px';
-        canvas.style.opacity=String(blend);
-        flight.style.opacity=String(1-blend);
-      }
-    }
-    // Once the movement is finished the final WebGL image can remain static;
-    // no second render loop runs while the user listens or reads the booklet.
-    if(flight.getAnimations().some(a=>a.playState==='running') || (!physical && !renderUnavailable) || (physical && physical.canvas.style.display==='none'))flightFrame=requestAnimationFrame(renderFlight);
-  }
+  let motion: ShelfMotion | undefined;
+  let selectionRequest = 0;
+  function clearFlight() { motion?.clear(); }
   let lastAlbum = link.album;
   const allowed = new Set(['rush-2112', 'its-blitz'].filter(id => props.collection.albums.some(a => a.id === id)));
   function selectShelfState(state: string) {
     if (!cabinet) return;
-    for (const target of cabinet.querySelectorAll('.target')) target.classList.toggle('active', target.id === state);
-    shelfHost.dataset.shelfState = state;
-    clearFlight();
-    if(/^(return-)?(rush|blitz)$/.test(state))flightFrame=requestAnimationFrame(renderFlight);
+    const request = ++selectionRequest;
+    const apply = () => {
+      if (!cabinet || request !== selectionRequest) return;
+      for (const target of cabinet.querySelectorAll('.target')) target.classList.toggle('active', target.id === state);
+      shelfHost.dataset.shelfState = state;
+      motion?.start(state);
+    };
+    if (state === 'rush' || state === 'blitz') {
+      // The atlas is normally already decoded. Never switch representations halfway through a flight.
+      if (motion?.isLoading(state)) {
+        shelfHost.setAttribute('aria-busy','true');
+        void motion.ready(state).then(() => {
+          shelfHost.removeAttribute('aria-busy');
+          if (shelfVisible()) apply();
+        });
+        return;
+      }
+    }
+    apply();
   }
   function openFromShelf(album: string) {
     if (!shelfVisible() || !allowed.has(album)) return;
@@ -1303,6 +1264,7 @@ function Gallery(props: { collection: Collection }) {
     const [, current, mode] = location.pathname.split('/');
     if (current !== album || !mode) navigate(galleryPath(album, 'open'), { replace: true, scroll: false });
     setShelfVisible(false);
+    ++selectionRequest;
     clearFlight();
   }
   function returnToShelf() {
@@ -1334,6 +1296,8 @@ function Gallery(props: { collection: Collection }) {
       const src = img.getAttribute('src');
       if (src?.startsWith('./albums/')) img.src = new URL(import.meta.env.BASE_URL + src.slice(2), window.location.href).href;
     }
+    const shelf = cabinet.querySelector<HTMLElement>('.shelf');
+    if (shelf) motion = new ShelfMotion(shelfHost,cabinet,shelf);
     cabinet.addEventListener('click', event => {
       const a = event.composedPath().find(node => node instanceof HTMLAnchorElement) as HTMLAnchorElement | undefined;
       if (!a) return;
@@ -1351,9 +1315,9 @@ function Gallery(props: { collection: Collection }) {
       selectShelfState('idle');
     });
   });
-  onCleanup(()=>{clearFlight();physical?.destroy();});
+  onCleanup(()=>{motion?.destroy();});
   return <>
-    <App collection={props.collection} link={link} jump={jump} onPath={write} shelfVisible={shelfVisible} fromShelf={fromShelf} onShelf={returnToShelf} onScene={value=>{readerScene=value;}} />
+    <App collection={props.collection} link={link} jump={jump} onPath={write} shelfVisible={shelfVisible} fromShelf={fromShelf} onShelf={returnToShelf} />
     <div ref={shelfHost} class="discoteca-shelf-frame" classList={{ 'is-visible': shelfVisible() }}
       role="region" aria-label="Estante de CDs" aria-hidden={!shelfVisible()} inert={!shelfVisible() ? true : undefined} />
   </>;

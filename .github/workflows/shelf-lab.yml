@@ -3,11 +3,11 @@ on:
   push:
     branches: [lab/shelf-v9]
 permissions:
-  contents: read
+  contents: write
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,11 +18,23 @@ jobs:
       - run: npm run build
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install --with-deps chromium
-      - run: |
+      - name: Bake original physical case frames and test the single-layer animation
+        run: |
           npm run dev > /tmp/discoteca-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          node scripts/bake-shelf-cases.mjs
           node scripts/check-shelf-lab.mjs
+          npm run build
+      - name: Save validated assets to the lab branch only
+        if: github.ref == 'refs/heads/lab/shelf-v9'
+        run: |
+          git add -f public/shelf-motion/*.webp
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "Discoteca Lab"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "Lab: validated baked physical jewel case motion assets"
+          git push origin HEAD:refs/heads/lab/shelf-v9
       - uses: actions/upload-artifact@v4
         with:
-          name: discoteca-shelf-lab-v9
+          name: discoteca-shelf-lab-v11
           path: dist

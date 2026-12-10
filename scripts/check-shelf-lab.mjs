@@ -10,16 +10,21 @@ try {
   const shelf=page.locator('.discoteca-shelf-frame');
   await page.waitForFunction(()=>window.scene?.ready&&!window.scene.viewBusy(),undefined,{timeout:150000});
   await page.evaluate(()=>window.__initialScene=window.scene);
+  await page.waitForFunction(()=>document.querySelector('.discoteca-shelf-frame')?.dataset.atlasesReady==='true',undefined,{timeout:60000});
   for(const [slug,id] of [['rush','rush-2112'],['blitz','its-blitz']]){
    await shelf.locator('.cd.'+slug).click();
    await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.getAttribute('data-physical-case')===slug,slug,{timeout:30000});
    await shelf.locator('.physical-shelf-case').waitFor({state:'visible',timeout:10000});
-   await page.screenshot({path:'shelf-'+slug+'-'+width+'x'+height+'.png'});
+   await page.waitForFunction(slug=>{const host=document.querySelector('.discoteca-shelf-frame');return host?.dataset.motionDone===slug&&host.dataset.angleFrame==='48';},slug,{timeout:30000});
+   assert.equal(await shelf.locator('.flight-'+slug).evaluate(el=>getComputedStyle(el).opacity),'0','no overlapping flat cover');
+   assert.equal(await shelf.locator('.physical-shelf-case').evaluate(el=>el.getContext('webgl2')),null,'no live WebGL during flight');
+   console.log('PASS physical sequence',slug,width,height);
    await shelf.locator('.cover-'+slug).click({timeout:15000});
    await page.waitForFunction(id=>window.scene?.opened>=0&&!window.scene.viewBusy()&&location.hash.includes(id+'/open'),id,{timeout:150000});
    assert.equal(await page.evaluate(()=>window.scene===window.__initialScene),true,'reader instance unchanged');
    assert.equal(page.context().pages().length,1,'no new tab');
    await page.locator('.shelf-return-button').click();
+   await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.dataset.physicalCase===slug,slug,{timeout:15000});
    await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.getAttribute('data-returned')===slug,slug,{timeout:30000});
    await shelf.locator('.cd.'+slug).waitFor({state:'visible',timeout:10000});
    assert.ok(await shelf.locator('.cd.'+slug).isVisible(),'returned to shelf');
