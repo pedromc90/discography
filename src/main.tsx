@@ -7,6 +7,7 @@ import type { PlayerButton, PointerState } from './scene';
 import { aboutPath, galleryLink, galleryModes, galleryPath, loadCollection, moveQueryToHash } from './collection';
 import type { Album, Collection, GalleryLink, GalleryMode, Theme } from './collection';
 import type { PageSource } from 'leafthrough';
+import { createSpotify, prepareSpotify } from './spotify';
 import './style.css';
 
 const repository = 'https://github.com/dmtrbrl/discography';
@@ -869,9 +870,25 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   // Independent reader overlay: keep the physical disc seated and the preview engine active.
   const [spotifyOpen, setSpotifyOpen] = createSignal(false);
   const [readerOpen, setReaderOpen] = createSignal(false);
-  // Spotify runs in its own official app or web player; no streaming SDK or credentials.
-  const openSpotify = () => { previews.stop(); setReaderOpen(false); setSpotifyOpen(true); };
-  createEffect(() => { if (!seated()) setSpotifyOpen(false); });
+  const spotify = createSpotify(value => {
+    if (spotifyOpen() && seated()) scene?.setPlaying(Boolean(value && !value.paused));
+  });
+  const openSpotify = () => {
+    previews.stop(); setReaderOpen(false); setSpotifyOpen(true);
+    if (spotify.connected()) void spotify.connect();
+    else spotify.login('#/' + selected().id + '/listen');
+  };
+  createEffect(on([spotify.connected, seated], ([connected, isSeated]) => {
+    if (connected && isSeated && selected().spotify && !previews.localAudio()) {
+      previews.stop(); setSpotifyOpen(true);
+    } else if (!isSeated) { spotify.pause(); setSpotifyOpen(false); }
+  }));
+  const control = (kind: PlayerButton) => {
+    if (spotifyOpen() && selected().spotify) spotify.button(kind, selected().spotify!);
+    else previews.button(kind);
+  };
+  const controlReady = () => spotifyOpen() ? spotify.ready() : previews.playable();
+  const toggleMusic = () => { if (spotifyOpen()) control(spotify.state()?.paused === false ? 'pause' : 'play'); else previews.toggle(); };
   const [readerIndex, setReaderIndex] = createSignal(0);
   const [localScans, setLocalScans] = createSignal<string[]>([]);
   const [scanError, setScanError] = createSignal('');
@@ -884,7 +901,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     const files = Array.from(input.files ?? []).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     const count = selected().tracks?.length ?? 0;
     if (!count || files.length !== count) { setAudioImportError('Selecione as ' + count + ' faixas em arquivos separados, numeradas na ordem do CD.'); return; }
-    setSpotifyOpen(false);
+    spotify.pause(); setSpotifyOpen(false);
     previews.importAudio(files);
     setAudioImportError('');
   };
@@ -1247,7 +1264,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
       if (event.key === 'Home') { event.preventDefault(); scene.turnTo(0); }
       if (event.key === 'End') { event.preventDefault(); scene.turnTo(bookletPage().count - 1); }
       if (event.key === 'Escape') { event.preventDefault(); back(); }
-      if (event.key === ' ' && listening() && !spotifyOpen() && !(event.target as Element | null)?.closest?.('button, a, input, textarea, select')) { event.preventDefault(); previews.toggle(); }
+      if (event.key === ' ' && listening() && !(event.target as Element | null)?.closest?.('button, a, input, textarea, select')) { event.preventDefault(); toggleMusic(); }
       return;
     }
     // On its way back nothing else works yet.
@@ -1270,7 +1287,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     // In the player view Space plays and pauses; Enter on an open case puts its disc in the player.
     if (event.key === ' ' && !onControl) {
       event.preventDefault();
-      if (listening()) { if (seated() && !spotifyOpen()) previews.toggle(); }
+      if (listening()) { if (seated()) toggleMusic(); }
       else if (!busy()) scene.toggle();
     }
     if (event.key === 'Enter' && !onControl && !listening()) {
@@ -1330,7 +1347,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
       onPointer: setPointer,
       onPlayerButton: (button) => {
         pressTwin(button);
-        if (!spotifyOpen()) previews.button(button);
+        control(button);
       },
       onReady: () => {
         setReady(true);
@@ -1405,12 +1422,12 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
       {/* Under the player: its four buttons again, with the same symbols, once the disc has landed.
           They press the player's own buttons (so those move too), and keyboard focus on one lights
           its symbol on the player. */}
-      <div class="transport" classList={{ 'is-shown': seated() && !spotifyOpen(), 'is-reading': pointer().bookletOut, 'has-bubble': canBubble }} style={{ top: pointer().bookletOut ? undefined : transportTop() === null ? undefined : `${transportTop()}px` }}
-        role="group" aria-label="Player" inert={seated() && !spotifyOpen() ? undefined : true} {...cursor.surface}>
+      <div class="transport" classList={{ 'is-shown': seated(), 'is-reading': pointer().bookletOut, 'has-bubble': canBubble }} style={{ top: pointer().bookletOut ? undefined : transportTop() === null ? undefined : `${transportTop()}px` }}
+        role="group" aria-label="Player" inert={seated() ? undefined : true} {...cursor.surface}>
         <div class="transport-buttons" data-bubble-group>
           <For each={PLAYER_BUTTONS}>{(kind) => (
             <button class="transport-button" classList={{ 'is-pressed': pressed() === kind, 'has-bubble': canBubble }} type="button" ref={(element) => { if (kind === 'play') playButton = element; }}
-              aria-label={BUTTON_NAMES[kind]} disabled={!previews.playable()} onClick={() => scene?.pressButton(kind)} {...lightOnFocus(kind)} {...cursor.button}>
+              aria-label={BUTTON_NAMES[kind]} disabled={!controlReady()} onClick={() => scene?.pressButton(kind)} {...lightOnFocus(kind)} {...cursor.button}>
               <svg viewBox="-1.5 -1.5 3 3" aria-hidden="true">{playerIcon(kind)}</svg>
             </button>
           )}</For>
@@ -1423,10 +1440,10 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
             <span class="transport-track-title">{selected().tracks?.[trackShown()]?.title}</span>
           </Show>
         </p>
-        <Show when={!previews.localAudio()}>
+        <Show when={!spotifyOpen() && !previews.localAudio()}>
           <p class="transport-note preview-note" role="status">{previews.previewEnded() ? 'Prévia encerrada · avance ou repita a faixa' : 'Prévia de 30 s'}</p>
         </Show>
-        <Show when={previews.failed()}><p class="transport-note" role="status">Não foi possível carregar a faixa.</p></Show>
+        <Show when={!spotifyOpen() && previews.failed()}><p class="transport-note" role="status">Não foi possível carregar a faixa.</p></Show>
       </div>
       {/* The caption, with controls level with it either side. On the row it opens the album in front
           (Tab reaches it between the arrows); in the other views it only names it, Booklet and Listen
@@ -1444,8 +1461,8 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
               inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>Apple</a>
           </Show>
           <Show when={selected().spotify}>
-            <a class="case-action store-link" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} href={spotifyLink()} target="_blank" rel="noopener" onClick={openSpotify}
-              inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>Spotify ↗</a>
+            <button class="case-action store-link" type="button" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} onClick={openSpotify}
+              inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>{spotify.connected() ? 'Spotify' : 'Conectar Spotify'}</button>
           </Show>
         </span>
         <button class="album-arrow is-prev" ref={prevArrow} classList={{ 'is-shown': browsing() || pageArrows(), 'has-bubble': canBubble }} type="button"
@@ -1467,16 +1484,22 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
         <button class="case-action is-right" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} type="button"
           inert={seated() && !pointer().bookletOut ? undefined : true} onClick={() => { if (!busy()) scene?.openBooklet(); }} {...cursor.button}>Encarte</button>
       </footer>
-      <Show when={selected().id === 'rush-2112' && seated() && pointer().bookletOut}>
+      <Show when={selected().id === 'rush-2112' && seated() && pointer().bookletOut && !spotifyOpen()}>
         <a class="corner-button github-link is-shown" href="https://cygnus-x1.net/links/rush/albums-2112.php" target="_blank" rel="noopener">Letras ↗</a>
       </Show>
       <Show when={spotifyOpen() && selected().spotify}>
-        <aside class="spotify-dock" aria-label="Audição externa no Spotify">
-          <div class="spotify-dock-head"><span>Spotify · reprodução externa</span><button type="button" onClick={() => setSpotifyOpen(false)} aria-label="Voltar aos controles de prévias">×</button></div>
-          <div style={{"font-size":"12px",padding:"4px 6px","line-height":"1.4"}}>
-            Abra o álbum no aplicativo oficial, dê play e volte à Discoteca para folhear. O áudio é controlado no Spotify.
-            <p style={{margin:"6px 0 0"}}><a href={spotifyLink()} target="_blank" rel="noopener" style={{color:"inherit"}}>Abrir álbum no Spotify ↗</a></p>
-          </div>
+        <aside class="spotify-dock spotify-premium" aria-label="Spotify Premium">
+          <div class="spotify-dock-head"><span>Spotify · Premium</span><button type="button" onClick={() => { spotify.logout(); setSpotifyOpen(false); scene?.setPlaying(false); }} aria-label="Desconectar Spotify">×</button></div>
+          <Show when={spotify.state()?.track_window.current_track} fallback={<p class="spotify-status">{spotify.status() || 'Conecte sua conta Spotify.'}</p>}>{track => (
+            <a class="spotify-now" href={'https://open.spotify.com/track/'+track().uri.split(':').pop()} target="_blank" rel="noopener">
+              <Show when={track().album.images[0]?.url}><img src={track().album.images[0].url} alt="Capa do álbum"/></Show>
+              <span><strong>{track().name}</strong><small>{track().artists.map(a=>a.name).join(', ')}</small></span>
+            </a>
+          )}</Show>
+          <Show when={!spotify.ready()}><button type="button" class="spotify-connect" onClick={openSpotify}>{spotify.connected() ? 'Reconectar' : 'Autorizar Spotify'}</button></Show>
+          <Show when={spotify.ready()}><p class="spotify-status">Use os botões do toca-CD.</p></Show>
+          <Show when={spotify.ready() && spotify.status() !== 'Spotify Premium conectado'}><p class="spotify-status" role="status">{spotify.status()}</p></Show>
+          <a class="spotify-official" href={spotifyLink()} target="_blank" rel="noopener">Abrir no Spotify ↗</a>
         </aside>
       </Show>
       <Show when={readerOpen()}>
@@ -1511,7 +1534,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
           <div class="reader-audio-source">
             <label class="reader-import">Carregar áudio do CD<input type="file" accept="audio/*,.flac,.m4a,.mp3,.wav,.ogg" multiple onChange={importAlbumAudio}/></label>
             <span>{previews.localAudio() ? 'Áudio local · faixas completas' : 'Apple Music · prévias de 30 s'}</span>
-            <Show when={selected().spotify}><a href={spotifyLink()} target="_blank" rel="noopener" onClick={openSpotify}>Spotify ↗</a></Show>
+            <Show when={selected().spotify}><button type="button" onClick={openSpotify}>Conectar Spotify</button></Show>
             <Show when={selected().id !== 'rush-2112'}><a href={buyLink()} target="_blank" rel="noopener">CD ↗</a></Show>
             <Show when={audioImportError()}><span role="status">{audioImportError()}</span></Show>
             <Show when={previews.failed()}><span role="status">Não foi possível reproduzir esta faixa.</span></Show>
@@ -1645,6 +1668,7 @@ function Gallery(props: { collection: Collection }) {
 // hash, goes to the gallery's start.
 function Root() {
   const [view, setView] = createSignal<{ collection?: Collection; error?: string } | null>(null);
+  prepareSpotify();
   moveQueryToHash();
   loadCollection().then(
     (collection) => {
