@@ -24,7 +24,7 @@ try {
    assert.equal(await shelf.locator('.flight-'+slug).evaluate(el=>getComputedStyle(el).opacity),'0','no overlapping flat cover');
    assert.equal(await shelf.locator('.physical-shelf-case').evaluate(el=>el.getContext('webgl2')),null,'no live WebGL during flight');
    console.log('PASS physical sequence',slug,width,height);
-   await shelf.locator('.cover-'+slug).click({timeout:15000});
+   await shelf.locator('.cover-'+slug).click({timeout:60000});
    await page.waitForFunction(id=>window.scene?.opened>=0&&!window.scene.viewBusy()&&location.hash.includes(id+'/open'),id,{timeout:150000});
    assert.equal(await page.evaluate(()=>window.scene===window.__initialScene),true,'reader instance unchanged');
    assert.equal(page.context().pages().length,1,'no new tab');

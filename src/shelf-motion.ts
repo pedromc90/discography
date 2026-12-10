@@ -63,6 +63,7 @@ export class ShelfMotion {
     delete this.host.dataset.physicalCase;
     delete this.host.dataset.angleFrame;
     delete this.host.dataset.motionDone;
+    for(const el of this.root.querySelectorAll<HTMLElement>('.cover-link,.return-area')){el.style.visibility='';el.style.animation='';}
     this.state='idle';
   }
   start(state:string) {
@@ -120,7 +121,7 @@ export class ShelfMotion {
       const raw=clamp(current/duration);
       const finished=raw>=1||animation.playState==='finished';
       paint(reverse?1-raw:raw,finished);
-      if(finished){this.frame=0;this.host.dataset.motionDone=state;}
+      if(finished){this.frame=0;if(!reverse){for(const el of this.root.querySelectorAll<HTMLElement>('.cover-'+slug+',.return-area-'+slug)){el.style.animation='none';el.style.visibility='visible';}}this.host.dataset.motionDone=state;}
       else this.frame=requestAnimationFrame(step);
     };
     this.redraw=()=>{

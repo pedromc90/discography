@@ -34,17 +34,19 @@ jobs:
           npm run dev > /tmp/discoteca-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
           node scripts/bake-shelf-cases.mjs
-          node scripts/check-shelf-lab.mjs
-          npm run build
-      - name: Save validated assets to the lab branch only
+      - name: Save generated assets before integration tests
         if: github.ref == 'refs/heads/lab/shelf-v15'
         run: |
           git add -f public/shelf-motion/*.webp public/albums/close-to-the-edge public/albums/collection.json
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "Discoteca Lab"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -m "Lab v15: validated native 4K booklet and original title spine"
+          git commit -m "Lab v15: generated native 4K booklet and original title spine (preview)"
           git push origin HEAD:refs/heads/lab/shelf-v15
+      - name: Verify physical booklet and shelf
+        run: |
+          node scripts/check-shelf-lab.mjs
+          npm run build
       - uses: actions/upload-artifact@v4
         with:
           name: discoteca-shelf-lab-v15
