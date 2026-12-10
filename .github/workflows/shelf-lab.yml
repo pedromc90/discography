@@ -2,6 +2,9 @@ name: Photographic spine polish
 on:
   push:
     branches: [lab/shelf-v18-final]
+concurrency:
+  group: v18-spine-final
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -26,6 +29,8 @@ jobs:
             git commit -m "Lab v18: three individually retouched photographic spines"
             git push origin HEAD:lab/shelf-v18-final
           fi
+      - name: Build and prepare original 4K booklet textures before browser tests
+        run: npm run build
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install chromium
       - name: Rebuild matching physical animation atlases
@@ -33,13 +38,12 @@ jobs:
           npm run dev > /tmp/discoteca-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
           node scripts/bake-shelf-cases.mjs
-          SPINE_ONLY=1 node scripts/check-shelf-lab.mjs
+          node scripts/check-shelf-lab.mjs
       - name: Independent physical booklet regression (Retina and page turn)
         run: |
           npm run dev > /tmp/discoteca-booklet-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
           node scripts/check-booklet-clarity.mjs
-      - run: npm run build
       - name: Commit tested animation assets
         run: |
           git add -f public/shelf-motion/rush.webp public/shelf-motion/rush-front.webp public/shelf-motion/permanent-waves.webp public/shelf-motion/permanent-waves-front.webp public/shelf-motion/close-to-the-edge.webp public/shelf-motion/close-to-the-edge-front.webp
