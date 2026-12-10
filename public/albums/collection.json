@@ -108,7 +108,29 @@
       },
       "sources": {
         "artwork": "https://musicbrainz.org/release/1725216e-1939-426d-9fa6-521b1ce8acfc/cover-art",
-        "bookletFormat": "Original European 1994 CD scans, archive ordering provisional; no invented pages."
+        "bookletFormat": "All eight archived pages of Atlantic Europe 1994; centre artwork placed between lyric spreads based on the visible staples. Full-size scans retained up to 4096px; no invented content.",
+        "bookletNativeDimensions": [
+          {
+            "id": "10789159854",
+            "width": 2809,
+            "height": 1375
+          },
+          {
+            "id": "10789161647",
+            "width": 2813,
+            "height": 1387
+          },
+          {
+            "id": "10789160595",
+            "width": 2827,
+            "height": 1393
+          },
+          {
+            "id": "10789163356",
+            "width": 1399,
+            "height": 1393
+          }
+        ]
       },
       "bookletPageCount": 8
     }
