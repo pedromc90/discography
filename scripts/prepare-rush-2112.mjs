@@ -33,7 +33,7 @@ const [cover,disc,back,inside]=await Promise.all([
   get('2112-1-s.jpg',null)
 ]);
 async function texture(buf,path,size=900){ await sharp(buf).resize(size,size,{fit:'contain',background:'#101116'}).webp({quality:91}).toFile(dir+'/'+path); }
-await Promise.all([texture(cover,'cover.webp'),texture(cover,'cover-small.webp',320),texture(disc,'disc.webp'),texture(disc,'disc-small.webp',320),sharp(back).resize({width:1600,height:1200,fit:'inside',withoutEnlargement:true}).webp({quality:94}).toFile(dir+'/back.webp')]);
+await Promise.all([texture(cover,'cover.webp'),texture(cover,'cover-small.webp',320),texture(disc,'disc.webp'),texture(disc,'disc-small.webp',320),texture(back,'back.webp')]);
 // A partial booklet has exactly two real images, with no dummy or transparent sides.
 const manifest='public/albums/collection.json';
 const collection=JSON.parse(await readFile(manifest,'utf8'));
@@ -44,27 +44,6 @@ album.bookletBack='booklet/02.webp';
 album.bookletScans=[];
 album.bookletPageCount=2;
 album.bookletPartial=true;
-// Try the exact 1997 edition's approved Back+Spine archive artwork. Do not substitute another
-// pressing or guess a spine crop from square artwork. Retain existing back and fallback on failure.
-try{
-  const release='f5c98d12-ab79-4f62-8592-115a2b70f58d';
-  const res=await fetch('https://coverartarchive.org/release/'+release,{signal:AbortSignal.timeout(10000)});
-  if(!res.ok)throw Error('archive HTTP '+res.status);
-  const info=await res.json();
-  const scan=info.images?.find(i=>i.approved&&i.types?.includes('Back')&&i.types?.includes('Spine'));
-  if(!scan)throw Error('no approved Back+Spine image');
-  const raw=await fetch(scan.image.replace(/^http:/,'https:'),{signal:AbortSignal.timeout(15000)});
-  if(!raw.ok)throw Error('scan HTTP '+raw.status);
-  const bytes=Buffer.from(await raw.arrayBuffer());
-  const meta=await sharp(bytes).metadata();
-  const ratio=meta.width/meta.height;
-  if(ratio<1.22||ratio>1.48)throw Error('unexpected full insert aspect '+ratio);
-  const strip=Math.round(meta.width*6.5/151);
-  await sharp(bytes).extract({left:0,top:0,width:strip,height:meta.height}).resize({height:1500,withoutEnlargement:true}).webp({quality:96}).toFile(dir+'/spine.webp');
-  album.spine='spine.webp';album.sources.spine=scan.image;
-  console.log('2112: original approved spine extracted from',scan.image);
-}catch(e){delete album.spine;console.warn('2112: spine reconstruction retained:',e.message);}
-
 if(collection.albums.length!==2||!collection.albums.some(a=>a.id==='its-blitz'))throw Error('Expected the two reference albums.');
 await writeFile(manifest,JSON.stringify(collection,null,2)+'\n');
 console.log('Discoteca albums:',collection.albums.map(a=>a.id).join(', '),'2112 booklet real images:',album.bookletPageCount);

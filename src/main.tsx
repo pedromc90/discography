@@ -9,7 +9,6 @@ import type { Album, Collection, GalleryLink, GalleryMode, Theme } from './colle
 import type { PageSource } from 'leafthrough';
 import { createSpotify, prepareSpotify } from './spotify';
 import './style.css';
-import { Shelf } from './shelf';
 
 const repository = 'https://github.com/dmtrbrl/discography';
 
@@ -809,20 +808,25 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   }, { defer: true }));
   onCleanup(() => clearTimeout(backTimer));
 
-  const goShelf = useNavigate();
-  // Close the object normally; Escape from the closed case returns to the wooden shelf.
+  // The corner button (Close or Eject): from the player or the booklet to the open case, from the
+  // open case or the about page to the row.
   function back() {
     if (busy()) return;
     if (aboutOpen()) closeAbout();
     else if (bookletOpen()) scene?.closeBooklet();
     else if (listening()) scene?.eject();
-    else if (pointer().opened >= 0) scene?.close();
-    else goShelf('/', {scroll:false});
+    else scene?.close();
   }
 
   // The about page opens from its link in the corner, where Close then takes over, and closes with
   // Close, Escape or the wordmark. Focus follows from one to the other if it got there by keyboard.
   const aboutShown = () => revealed() && pointer().opened < 0 && !aboutOpen() && !bookletOpen() && !leaving();
+  function openAbout() {
+    if (busy()) return;
+    const byKeyboard = aboutLink.matches(':focus-visible');
+    setAboutOpen(true);
+    if (byKeyboard) requestAnimationFrame(() => backButton.focus({ preventScroll: true }));
+  }
   function closeAbout() {
     const byKeyboard = document.activeElement === backButton && backByKeyboard;
     setAboutOpen(false);
@@ -964,13 +968,21 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
             case or the about page only closes, as with Close. Neither resets the gallery. On the row
             a click would do nothing, so there it is plain text: no link, no bubble, and the pointer
             reaches the row. */}
-        <A class="wordmark" classList={{ 'has-bubble': canBubble }} href="/" aria-label="Voltar à estante" {...cursor.button}
-          onClick={(event) => { if (busy()) event.preventDefault(); }}>Discoteca</A>
+        <Show when={pointer().opened >= 0 || bookletOpen() || aboutOpen()} fallback={<span class="wordmark">Discography</span>}>
+          <A class="wordmark" classList={{ 'has-bubble': canBubble }} href="/" {...cursor.button}
+            onClick={(event) => {
+              if (busy()) return event.preventDefault();
+              if (listening() || bookletOpen()) return;
+              event.preventDefault();
+              if (aboutOpen()) closeAbout();
+              else scene?.close();
+            }}>Discography</A>
+        </Show>
       </header>
       {/* The left corner: About on the row, Close or Eject in the other views (one fades out as the
           other fades in). */}
-      <A class="corner-button about-link" classList={{ 'is-shown': aboutShown(), 'has-bubble': canBubble }} href="/" ref={aboutLink}
-        tabIndex={aboutShown() ? 0 : -1} aria-hidden={!aboutShown()} {...cursor.button}>← Estante</A>
+      <a class="corner-button about-link" classList={{ 'is-shown': aboutShown(), 'has-bubble': canBubble }} href="#/about" ref={aboutLink}
+        tabIndex={aboutShown() ? 0 : -1} aria-hidden={!aboutShown()} onClick={(event) => { event.preventDefault(); openAbout(); }} {...cursor.button}>About</a>
       <button class="corner-button back-button" classList={{ 'is-shown': (pointer().opened >= 0 || aboutOpen()) && !leaving(), 'has-bubble': canBubble }} type="button" ref={backButton} onFocus={() => { backByKeyboard = backButton.matches(':focus-visible'); }} onClick={back}
         tabIndex={pointer().opened >= 0 || aboutOpen() ? 0 : -1} aria-hidden={pointer().opened < 0 && !aboutOpen()} {...cursor.button}>
         <span class="back-label" classList={{ 'is-switching': backSwitching() }}>{backLabel()}</span>
@@ -1027,9 +1039,9 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
               inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>{spotify.connected() ? 'Reconectar Spotify' : 'Conectar Spotify'}</button>
           </Show>
         </span>
-        <button class="album-arrow is-prev" ref={prevArrow} classList={{ 'is-shown': (browsing() && albums.length > 1) || pageArrows(), 'has-bubble': canBubble }} type="button"
+        <button class="album-arrow is-prev" ref={prevArrow} classList={{ 'is-shown': browsing() || pageArrows(), 'has-bubble': canBubble }} type="button"
           aria-label={bookletOpen() ? 'Previous booklet pages' : 'Previous album'} disabled={bookletOpen() ? bookletPage().first <= 0 : active() === 0}
-          inert={(browsing() && albums.length > 1) || pageArrows() ? undefined : true} onClick={() => (bookletOpen() ? scene?.turnPage(-1) : scene?.step(-1))} {...cursor.button}>←</button>
+          inert={browsing() || pageArrows() ? undefined : true} onClick={() => (bookletOpen() ? scene?.turnPage(-1) : scene?.step(-1))} {...cursor.button}>←</button>
         <div class="album-caption" classList={{ 'is-switching': captionHidden() }} aria-live="polite">
           <button class="album-name" classList={{ 'has-bubble': canBubble }} type="button" ref={captionButton} disabled={pointer().opened >= 0}
             aria-label={pointer().opened < 0 ? `Open ${selected().title} by ${selected().artist} (${selected().year})` : undefined}
@@ -1038,9 +1050,9 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
             <span class="album-title">{selected().title}</span>
           </button>
         </div>
-        <button class="album-arrow is-next" ref={nextArrow} classList={{ 'is-shown': (browsing() && albums.length > 1) || pageArrows(), 'has-bubble': canBubble }} type="button"
+        <button class="album-arrow is-next" ref={nextArrow} classList={{ 'is-shown': browsing() || pageArrows(), 'has-bubble': canBubble }} type="button"
           aria-label={bookletOpen() ? 'Next booklet pages' : 'Next album'} disabled={bookletOpen() ? !pagesAhead() : active() === albums.length - 1}
-          inert={(browsing() && albums.length > 1) || pageArrows() ? undefined : true} onClick={() => (bookletOpen() ? scene?.turnPage(1) : scene?.step(1))} {...cursor.button}>→</button>
+          inert={browsing() || pageArrows() ? undefined : true} onClick={() => (bookletOpen() ? scene?.turnPage(1) : scene?.step(1))} {...cursor.button}>→</button>
         <button class="case-action is-right" classList={{ 'is-shown': caseActions(), 'has-bubble': canBubble }} type="button" ref={listenButton}
           inert={caseActions() ? undefined : true} onClick={() => { if (!busy()) scene?.insert(); }} {...cursor.button}>Listen</button>
         <button class="case-action is-right" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} type="button"
@@ -1168,7 +1180,7 @@ function Gallery(props: { collection: Collection }) {
   createEffect(() => {
     const [, id, mode] = location.pathname.split('/');
     const album = mode ? props.collection.albums.find((item) => item.id === id) : undefined;
-    document.title = album ? `Discoteca · ${album.title} · ${album.artist}` : 'Discoteca';
+    document.title = album ? `Discography · ${album.title} · ${album.artist}` : 'Discography';
   });
 
   function write(path: string) {
@@ -1206,23 +1218,15 @@ function Gallery(props: { collection: Collection }) {
   return <App collection={props.collection} link={link} jump={jump} onPath={write} />;
 }
 
-// Only mount the heavy 3D viewer for the selected album; keep it across its nested routes.
-function AlbumView(props: {collection: Collection}) {
-  const params = useParams<{album?:string}>();
-  const [id,setId] = createSignal(params.album ?? props.collection.albums[0].id);
-  createEffect(() => { if (params.album) setId(params.album); });
-  const selected = createMemo(() => props.collection.albums.find(album=>album.id===id()) ?? props.collection.albums[0]);
-  return <Show when={selected()} keyed>{album => <Gallery collection={{...props.collection, albums:[album]}} />}</Show>;
-}
-
-// The shelf is the landing page; deep links still restore a specific 3D view.
+// The page is the collection's gallery, or why it couldn't load. An unknown album, or any other
+// hash, goes to the gallery's start.
 function Root() {
   const [view, setView] = createSignal<{ collection?: Collection; error?: string } | null>(null);
   prepareSpotify();
   moveQueryToHash();
   loadCollection().then(
     (collection) => {
-      applyTheme(collection.theme, 'Discoteca');
+      applyTheme(collection.theme, 'Discography');
       setView({ collection });
     },
     (error: Error) => setView({ error: error.message }),
@@ -1231,8 +1235,7 @@ function Root() {
     <Switch>
       <Match when={view()?.collection} keyed>{(collection) => (
         <HashRouter>
-          <Route path="/" component={() => <Shelf collection={collection} />} />
-          <Route path={[aboutPath, '/:album/:mode?']} matchFilters={{ album: collection.albums.map((album) => album.id), mode: galleryModes }} component={() => <AlbumView collection={collection} />} />
+          <Route path={[aboutPath, '/:album?/:mode?']} matchFilters={{ album: collection.albums.map((album) => album.id), mode: galleryModes }} component={() => <Gallery collection={collection} />} />
           <Route path="*" component={() => <Navigate href="/" />} />
         </HashRouter>
       )}</Match>
