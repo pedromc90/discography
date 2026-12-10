@@ -564,6 +564,74 @@
         "sourceArtifact": 16440981781,
         "candidateArtifact": 16440002411
       }
+    },
+    {
+      "id": "wish-you-were-here",
+      "artist": "Pink Floyd",
+      "title": "Wish You Were Here",
+      "year": "1975",
+      "kind": "Studio album",
+      "cover": "cover.webp",
+      "coverSmall": "cover-small.webp",
+      "disc": "disc.webp",
+      "discSmall": "disc-small.webp",
+      "back": "back.webp",
+      "bookletBack": "booklet-back.webp",
+      "bookletScans": [],
+      "bookletHD": [
+        "booklet-hd/01.webp",
+        "booklet-hd/02.webp",
+        "booklet-hd/03.webp",
+        "booklet-hd/04.webp",
+        "booklet-hd/05.webp",
+        "booklet-hd/06.webp",
+        "booklet-hd/07.webp",
+        "booklet-hd/08.webp"
+      ],
+      "bookletPageCount": 8,
+      "bookletFit": "contain",
+      "bookletPartial": false,
+      "color": "#17171a",
+      "accent": "#b6a7a0",
+      "motif": "waves",
+      "spotify": "552pj7XQr27LCUMGMYgvDD",
+      "tracks": [
+        {
+          "title": "Shine On You Crazy Diamond (Part One)",
+          "length": 813
+        },
+        {
+          "title": "Welcome to the Machine",
+          "length": 450
+        },
+        {
+          "title": "Have a Cigar",
+          "length": 308
+        },
+        {
+          "title": "Wish You Were Here",
+          "length": 340
+        },
+        {
+          "title": "Shine On You Crazy Diamond (Part Two)",
+          "length": 744
+        }
+      ],
+      "musicbrainz": {
+        "releaseGroup": "1a272023-10d3-38ee-bab3-317b55fcc21d",
+        "release": "e2caa244-bf9c-4fd8-8cd4-b00802b02b02"
+      },
+      "sources": {
+        "official": "https://www.pinkfloyd.com/albums/wish-you-were-here/",
+        "artwork": "https://musicbrainz.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/cover-art",
+        "edition": "Harvest UK, CDP 7 46035 2, printed in England",
+        "bookletFormat": "All eight printed pages visually verified, outer 8/1 and inner 2/3,4/5,6/7.",
+        "bookletHDMethod": "Original scans, Lanczos resize and conservative sharpening, 4096px textures.",
+        "tray": "No separately archived tray; existing renderer fallback.",
+        "spotifyEdition": "Original five-track album, 1992 digital remaster; timings approximate, mastering not assumed identical to physical pressing.",
+        "sourceArtifact": 16458822139,
+        "candidateArtifact": 16457982888
+      }
     }
   ]
 }

@@ -1,0 +1,143 @@
+{
+  "release": "e2caa244-bf9c-4fd8-8cd4-b00802b02b02",
+  "archive": {
+    "images": [
+      {
+        "approved": true,
+        "back": false,
+        "comment": "",
+        "edit": 58498866,
+        "front": true,
+        "id": 21893597307,
+        "image": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893597307.jpg",
+        "thumbnails": {
+          "250": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893597307-250.jpg",
+          "500": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893597307-500.jpg",
+          "1200": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893597307-1200.jpg",
+          "large": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893597307-500.jpg",
+          "small": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893597307-250.jpg"
+        },
+        "types": [
+          "Front"
+        ]
+      },
+      {
+        "approved": true,
+        "back": true,
+        "comment": "No barcode. Printed in England",
+        "edit": 58498869,
+        "front": false,
+        "id": 21893600150,
+        "image": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893600150.jpg",
+        "thumbnails": {
+          "250": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893600150-250.jpg",
+          "500": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893600150-500.jpg",
+          "1200": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893600150-1200.jpg",
+          "large": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893600150-500.jpg",
+          "small": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893600150-250.jpg"
+        },
+        "types": [
+          "Back",
+          "Spine"
+        ]
+      },
+      {
+        "approved": true,
+        "back": false,
+        "comment": "",
+        "edit": 58498872,
+        "front": false,
+        "id": 21893602156,
+        "image": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893602156.jpg",
+        "thumbnails": {
+          "250": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893602156-250.jpg",
+          "500": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893602156-500.jpg",
+          "1200": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893602156-1200.jpg",
+          "large": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893602156-500.jpg",
+          "small": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893602156-250.jpg"
+        },
+        "types": [
+          "Medium"
+        ]
+      },
+      {
+        "approved": true,
+        "back": false,
+        "comment": "Eight page booklet - pages 2 and 3",
+        "edit": 58498873,
+        "front": false,
+        "id": 21893604098,
+        "image": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893604098.jpg",
+        "thumbnails": {
+          "250": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893604098-250.jpg",
+          "500": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893604098-500.jpg",
+          "1200": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893604098-1200.jpg",
+          "large": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893604098-500.jpg",
+          "small": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893604098-250.jpg"
+        },
+        "types": [
+          "Booklet"
+        ]
+      },
+      {
+        "approved": true,
+        "back": false,
+        "comment": "Eight page booklet - pages 4 and 5",
+        "edit": 58498882,
+        "front": false,
+        "id": 21893606750,
+        "image": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893606750.jpg",
+        "thumbnails": {
+          "250": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893606750-250.jpg",
+          "500": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893606750-500.jpg",
+          "1200": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893606750-1200.jpg",
+          "large": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893606750-500.jpg",
+          "small": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893606750-250.jpg"
+        },
+        "types": [
+          "Booklet"
+        ]
+      },
+      {
+        "approved": true,
+        "back": false,
+        "comment": "Eight page booklet - pages 6 and 7",
+        "edit": 58498884,
+        "front": false,
+        "id": 21893612135,
+        "image": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893612135.jpg",
+        "thumbnails": {
+          "250": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893612135-250.jpg",
+          "500": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893612135-500.jpg",
+          "1200": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893612135-1200.jpg",
+          "large": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893612135-500.jpg",
+          "small": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893612135-250.jpg"
+        },
+        "types": [
+          "Booklet"
+        ]
+      },
+      {
+        "approved": true,
+        "back": false,
+        "comment": "Eight page booklet - pages rear and front",
+        "edit": 58498886,
+        "front": false,
+        "id": 21893615572,
+        "image": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893615572.jpg",
+        "thumbnails": {
+          "250": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893615572-250.jpg",
+          "500": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893615572-500.jpg",
+          "1200": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893615572-1200.jpg",
+          "large": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893615572-500.jpg",
+          "small": "http://coverartarchive.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02/21893615572-250.jpg"
+        },
+        "types": [
+          "Booklet"
+        ]
+      }
+    ],
+    "release": "https://musicbrainz.org/release/e2caa244-bf9c-4fd8-8cd4-b00802b02b02"
+  },
+  "sourceArtifact": 16458822139
+}

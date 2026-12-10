@@ -1,0 +1,90 @@
+{
+  "release": "e2caa244-bf9c-4fd8-8cd4-b00802b02b02",
+  "sourceArtifact": 16458822139,
+  "hashes": [
+    {
+      "id": "21893597307",
+      "types": [
+        "Front"
+      ],
+      "comment": "",
+      "width": 2858,
+      "height": 2826,
+      "bytes": 1254274,
+      "sha256": "38b4f4a1f3b18409cb1f286c5dca9691741a92baa510513fb5e6b3d0831c940b"
+    },
+    {
+      "id": "21893600150",
+      "types": [
+        "Back",
+        "Spine"
+      ],
+      "comment": "No barcode. Printed in England",
+      "width": 3552,
+      "height": 2773,
+      "bytes": 1387708,
+      "sha256": "b140c6db0442be29303016567b5916fa7baa02eddfd5ed0caa5797b51d219f80"
+    },
+    {
+      "id": "21893602156",
+      "types": [
+        "Medium"
+      ],
+      "comment": "",
+      "width": 2838,
+      "height": 2858,
+      "bytes": 730227,
+      "sha256": "3614e3d1f52022cd81ce09ad6f045df0a22b20f2ff20f31ee8818fc9b1d6b02d"
+    },
+    {
+      "id": "21893604098",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Eight page booklet - pages 2 and 3",
+      "width": 5723,
+      "height": 2831,
+      "bytes": 1881445,
+      "sha256": "2ce91944118ce8442dcfc9eac9a9b2dfa9a8cd488fd7067af799e34913e01319"
+    },
+    {
+      "id": "21893606750",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Eight page booklet - pages 4 and 5",
+      "width": 5725,
+      "height": 2812,
+      "bytes": 3435270,
+      "sha256": "fcbd7d8d591654b4a58c6d01d69dacd0a219575f4145a3e4281dc1f5401343ef"
+    },
+    {
+      "id": "21893612135",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Eight page booklet - pages 6 and 7",
+      "width": 5734,
+      "height": 2829,
+      "bytes": 3407773,
+      "sha256": "f292a834bee40482f0c8161d2090d5bfeec6ccdd0a99d9970cdea1909e0ea896"
+    },
+    {
+      "id": "21893615572",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Eight page booklet - pages rear and front",
+      "width": 5727,
+      "height": 2816,
+      "bytes": 2206485,
+      "sha256": "703a3fff06faa756862c756d7fddc077dbf0a1f7bc23eb81a4ef3346ef302276"
+    }
+  ],
+  "edition": "Harvest UK CDP 7 46035 2, printed in England",
+  "order": "8/1 outer; 2/3,4/5,6/7 inner",
+  "tray": "No separate tray archived; renderer fallback",
+  "spineCrop": "Detected fold seam in original 3552 × 2773 rear scan",
+  "status": "Visually approved: individual photographic spine, cover, disc, back and all eight booklet pages; runtime validation required.",
+  "reviewArtifact": 16457982888
+}
