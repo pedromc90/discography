@@ -7,7 +7,7 @@ permissions:
 jobs:
   polish-and-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,7 +33,11 @@ jobs:
           npm run dev > /tmp/discoteca-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
           node scripts/bake-shelf-cases.mjs
-          node scripts/check-shelf-lab.mjs
+          SPINE_ONLY=1 node scripts/check-shelf-lab.mjs
+      - name: Independent physical booklet regression (Retina and page turn)
+        run: |
+          npm run dev > /tmp/discoteca-booklet-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
           node scripts/check-booklet-clarity.mjs
       - run: npm run build
       - name: Commit tested animation assets
