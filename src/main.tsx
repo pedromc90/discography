@@ -413,6 +413,19 @@ function bookletPages(album: Album) {
     context.drawImage(image, panel * panelWidth + (panelWidth - crop) / 2, (image.naturalHeight - crop) / 2, crop, crop, 0, 0, resolution, resolution);
     return canvas;
   };
+  // Use neural-enhanced preview textures in the original physical booklet. Its visible
+  // pages are upgraded in place to the 4096px masters by GalleryScene.
+  if (album.bookletHD?.length === album.bookletPageCount && album.bookletHD?.length) {
+    const hd = Promise.all(album.bookletHD.map(async src => {
+      const image = await loadImage(src.replace('/booklet-hd/', '/booklet-preview/'));
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = image.naturalWidth;
+      canvas.getContext('2d')!.drawImage(image,0,0);
+      return canvas as PageSource;
+    }));
+    bookletCache.set(album.id,hd);
+    return hd;
+  }
   const pages = Promise.all((album.bookletScans ?? []).map((src) => loadImage(src).catch(() => null))).then((scans) => {
     const pages: PageSource[] = [];
     for (const scan of scans) {
@@ -512,7 +525,6 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   const controlReady = () => Boolean(selected().spotify);
   const toggleMusic = () => control(spotify.state()?.paused === false ? 'pause' : 'play');
   const [readerIndex, setReaderIndex] = createSignal(0);
-  const [readerZoom,setReaderZoom]=createSignal(1);
   const [localScans, setLocalScans] = createSignal<string[]>([]);
   const [scanError, setScanError] = createSignal('');
   const [readerTurn, setReaderTurn] = createSignal<{old: string; direction: number} | null>(null);
@@ -532,9 +544,9 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
       setReaderTurn({old, direction});
       readerTimer = window.setTimeout(() => setReaderTurn(null), 440);
     }
-    setReaderZoom(1);setReaderIndex(next);
+    setReaderIndex(next);
   };
-  const openReader = () => { setReaderZoom(1);clearTimeout(readerTimer); setReaderTurn(null); setReaderIndex(0); setScanError(''); setReaderOpen(true); };
+  const openReader = () => { clearTimeout(readerTimer); setReaderTurn(null); setReaderIndex(0); setScanError(''); setReaderOpen(true); };
   const importReaderScans = (event: Event) => {
     const input = event.currentTarget as HTMLInputElement;
     const files = Array.from(input.files ?? []).filter(file => file.type.startsWith('image/')).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -1001,7 +1013,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
         tabIndex={pointer().opened >= 0 || aboutOpen() ? 0 : -1} aria-hidden={pointer().opened < 0 && !aboutOpen()} {...cursor.button}>
         <span class="back-label" classList={{ 'is-switching': backSwitching() }}>{backLabel()}</span>
       </button>
-      <Show when={seated() && !pointer().bookletOut} fallback={<a class="corner-button github-link" classList={{ 'is-shown': revealed() && !pointer().bookletOut, 'has-bubble': canBubble }} href={repository} target="_blank" rel="noopener" {...cursor.button}>GitHub</a>}>
+      <Show when={seated() && !pointer().bookletOut && selected().id !== 'close-to-the-edge'} fallback={<a class="corner-button github-link" classList={{ 'is-shown': revealed() && !pointer().bookletOut, 'has-bubble': canBubble }} href={repository} target="_blank" rel="noopener" {...cursor.button}>GitHub</a>}>
         <button class="corner-button github-link is-shown" type="button" onClick={openReader} {...cursor.button}>Arquivos</button>
       </Show>
       {cursor.view()}
@@ -1075,23 +1087,19 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
       <Show when={selected().id === 'rush-2112' && seated() && pointer().bookletOut}>
         <a class="corner-button github-link is-shown" href="https://cygnus-x1.net/links/rush/albums-2112.php" target="_blank" rel="noopener">Letras ↗</a>
       </Show>
-      <Show when={pageArrows() && selected().id === 'close-to-the-edge' && !readerOpen()}>
-        <button class="booklet-hd-button" type="button" onClick={openReader}>Ampliar encarte</button>
-      </Show>
       <Show when={readerOpen()}>
         <section class="listening-reader" role="dialog" aria-label="Leitura ampliada do encarte" aria-modal="true">
           <header class="reader-head">
             <span>{selected().artist} · {selected().title}</span>
             <span class="reader-page-count">{readerIndex()+1} / {readerPages().length}</span>
-            <Show when={selected().id==='close-to-the-edge'}><div class="reader-zoom-controls"><button type="button" aria-label="Reduzir zoom" disabled={readerZoom()<=1} onClick={()=>setReaderZoom(z=>Math.max(1,z-.5))}>−</button><button type="button" aria-label="Ampliar zoom" disabled={readerZoom()>=4} onClick={()=>setReaderZoom(z=>Math.min(4,z+.5))}>+</button></div></Show>
             <button type="button" onClick={() => setReaderOpen(false)}>Fechar ×</button>
           </header>
-          <div class="reader-sheet" classList={{'is-zoomed':readerZoom()>1}} onPointerDown={e => { if(readerZoom()>1)return; swipeStart = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerCancel={() => { swipeStart = null; }} onPointerUp={e => {
+          <div class="reader-sheet" onPointerDown={e => { swipeStart = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerCancel={() => { swipeStart = null; }} onPointerUp={e => {
             if (swipeStart === null) return;
             const dx = e.clientX - swipeStart; swipeStart = null;
             if (Math.abs(dx) > 35) turnReader(dx < 0 ? 1 : -1);
           }}>
-            <div class="reader-paper" style={readerZoom()>1?{width:`${readerZoom()*100}%`,height:'auto',"max-width":'none'}:undefined}>
+            <div class="reader-paper">
               <Show when={readerPages()[readerIndex()]} fallback={<p>Digitalização indisponível.</p>}>
                 <img src={readerPages()[readerIndex()]} alt={'Página ' + (readerIndex()+1)} draggable={false}/>
               </Show>

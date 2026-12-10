@@ -345,6 +345,7 @@ interface JewelCase extends Push {
   bookletTextures: THREE.Texture[];
   bookletReady: boolean;
   bookletLoaded: boolean;
+  bookletHDLoaded: boolean;
   // Whether the disc's print and the cover are the album's artwork rather than the stand-in, and
   // whether they are its small first copies, with the full size still to come (sharpenArt).
   artLoaded: boolean;
@@ -1969,7 +1970,7 @@ function makeCase(shared: SharedResources, album: Album, seed: number, renderer:
   const pick = new THREE.Mesh(geometries.casePick, materials.pick);
   group.add(pick);
   return {
-    group, spin, body, lid, booklet, bookletModel, bookletSources, bookletTextures: [], bookletTuck, bookletFlatten, sheetGap, stackLoft, bookletReady: false, bookletLoaded: false, artLoaded: false, artSmall: false, insertLoaded: false, insertReady: false, pick, disc, prints, bend, plastic, disposed: false,
+    group, spin, body, lid, booklet, bookletModel, bookletSources, bookletTextures: [], bookletTuck, bookletFlatten, sheetGap, stackLoft, bookletReady: false, bookletLoaded: false, bookletHDLoaded: false, artLoaded: false, artSmall: false, insertLoaded: false, insertReady: false, pick, disc, prints, bend, plastic, disposed: false,
     open: 0, openTween: null, hover: 0, spinX: 0, spinY: 0, spinRest: 0, resetTween: null, placed: false, envTurn: 0, discRest, bookletRest,
     pushX: 0, pushY: 0, pushZ: 0, pushVX: 0, pushVY: 0, pushVZ: 0, pushRotX: 0, pushRotY: 0, pushRotVX: 0, pushRotVY: 0,
   };
@@ -2657,6 +2658,8 @@ export class GalleryScene {
   // back is paced by the pages left to turn.
   private closingFrom = 0;
   private bookletRequest = 0;
+  private hdRequest = 0;
+  private hdActive = new Map<THREE.Texture, HTMLCanvasElement>();
   // Interior pages that arrived while the booklet was still flying, to go in once it has landed
   // (see loadBooklet).
   private pendingPages: (() => void) | null = null;
@@ -3275,7 +3278,7 @@ export class GalleryScene {
     material.color.set('#ffffff');
     if (part === 'insert') void this.upload(texture);
     material.needsUpdate = true;
-    if (part === 'cover' || part === 'bookletBack') item.bookletSources[part === 'cover' ? 0 : item.bookletSources.length - 1] = texture;
+    if (!item.bookletHDLoaded && (part === 'cover' || part === 'bookletBack')) item.bookletSources[part === 'cover' ? 0 : item.bookletSources.length - 1] = texture;
     this.request();
   }
 
@@ -3726,15 +3729,17 @@ export class GalleryScene {
       // The covers are the case's own print textures (setPrint), or its stand-ins until they come.
       const cover = item.prints.cover.map ?? item.bookletSources[0];
       const back = item.prints.bookletBack.map ?? item.bookletSources[item.bookletSources.length - 1];
-      const pages: PageSource[] = [cover, ...insidePages];
+      const allHD = Boolean(this.albums[index].bookletHD?.length && insidePages.length === this.albums[index].bookletHD!.length);
+      const pages: PageSource[] = allHD ? insidePages : [cover, ...insidePages];
       // Only complete archival booklets retain the original physical unprinted sides.
-      if (!this.albums[index].bookletPartial && pages.length % 2 === 0) pages.push(Object.assign(document.createElement('canvas'), { width: 2, height: 2 }));
-      pages.push(back);
+      if (!allHD && !this.albums[index].bookletPartial && pages.length % 2 === 0) pages.push(Object.assign(document.createElement('canvas'), { width: 2, height: 2 }));
+      if (!allHD) pages.push(back);
       // Keep the physical stack; only replace the blank interior artwork. The spread geometry
       // remains the same during extraction. Single-page layout is applied once it lands on phones.
       const apply = () => {
         if (request !== this.bookletRequest || this.destroyed || this.reading !== index) return;
         item.bookletLoaded = true;
+        item.bookletHDLoaded = allHD;
         // With the count it was made with, LeafThrough swaps the pages in place, in this task (they
         // are textures), and the booklet stays ready. A scan left out changes the count: that
         // rebuilds it, and it is ready again with its ready event.
@@ -3849,6 +3854,7 @@ export class GalleryScene {
   }
 
   private disposeMagazine() {
+    this.releaseBookletHD();
     this.bookletRequest += 1;
     if (this.magazine) this.magazine.enabled = false;
     this.magazine = null;
@@ -3861,6 +3867,64 @@ export class GalleryScene {
     if (!magazine) return;
     const pages = magazine.visiblePages;
     this.onPage?.(pages[0] ?? 0, pages[pages.length - 1] ?? 0, magazine.pageCount, false);
+    this.refreshBookletHD(pages);
+  }
+
+  // Keep the real page meshes and swipe animation. Upgrade only the visible page(s) in place;
+  // other sheets keep the smaller neural previews so a phone never allocates eight 4K textures.
+  private releaseBookletHD(keep = new Set<THREE.Texture>()) {
+    this.hdRequest++;
+    for (const [texture, preview] of this.hdActive) {
+      if (keep.has(texture)) continue;
+      texture.dispose();
+      texture.image = preview;
+      texture.needsUpdate = true;
+      this.hdActive.delete(texture);
+    }
+  }
+
+  private refreshBookletHD(visible: number[]) {
+    const item = this.cases[this.reading];
+    const urls = this.albums[this.reading]?.bookletHD;
+    if (!item?.bookletHDLoaded || !urls || !this.bookletShown || this.closingBooklet) return;
+    const keep = new Set<THREE.Texture>();
+    const targets: {texture: THREE.Texture; url: string}[] = [];
+    for (const n of visible.slice(0,2)) {
+      const texture = item.bookletSources[n];
+      if (!(texture instanceof THREE.Texture) || !urls[n]) continue;
+      keep.add(texture);
+      if (!this.hdActive.has(texture)) targets.push({texture,url:urls[n]});
+    }
+    this.releaseBookletHD(keep);
+    const ticket = this.hdRequest;
+    for (const {texture,url} of targets) {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = url;
+      void image.decode().then(async () => {
+        if (ticket !== this.hdRequest || this.destroyed || !this.bookletShown) return;
+        // At the end of the native page turn, upload a page in its own frame task.
+        await this.inFrame(() => {
+          if (ticket !== this.hdRequest || this.destroyed || this.hdActive.has(texture)) return;
+          const preview = texture.image as HTMLCanvasElement;
+          const max = this.renderer.capabilities.maxTextureSize;
+          let source: HTMLImageElement | HTMLCanvasElement = image;
+          if (image.naturalWidth > max) {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = max;
+            canvas.getContext('2d')!.drawImage(image,0,0,max,max);
+            source = canvas;
+          }
+          this.hdActive.set(texture,preview);
+          texture.dispose();
+          texture.image = source;
+          texture.needsUpdate = true;
+          this.renderer.initTexture(texture);
+          this.request(3);
+        });
+      }).catch(() => { /* keep the enhanced preview if a download fails */ });
+    }
+    this.request(3);
   }
 
   // Whether the open case has finished opening: until then its disc and booklet don't answer, so
