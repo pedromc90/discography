@@ -10,7 +10,7 @@ const xml=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 function page(title,lines=[],opts={}){
   const bg=opts.bg||'#11131c', accent=opts.accent||'#d65359';
   const rows=lines.map((s,i)=>'<text x="64" y="'+(205+i*57)+'" font-family="sans-serif" font-size="25" fill="#e8e4df">'+xml(s)+'</text>').join('');
-  return Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 900 900"><rect width="900" height="900" fill="'+bg+'"/><path d="M64 98H836" stroke="'+accent+'" stroke-width="3"/><text x="64" y="71" font-size="19" letter-spacing="5" font-family="sans-serif" fill="#b8b9c9">RUSH / 2112</text><text x="64" y="155" font-family="serif" font-size="44" fill="'+accent+'">'+xml(title)+'</text>'+rows+'<path d="M64 804H836" stroke="#62646e"/><text x="64" y="850" font-family="sans-serif" font-size="16" fill="#b8b9c9">COMPANION BOOKLET · RECONSTRUCTION</text></svg>');
+  return Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 900 900"><rect width="900" height="900" fill="'+bg+'"/><path d="M64 98H836" stroke="'+accent+'" stroke-width="3"/><text x="64" y="71" font-size="19" letter-spacing="5" font-family="sans-serif" fill="#b8b9c9">RUSH / 2112</text><text x="64" y="155" font-family="serif" font-size="44" fill="'+accent+'">'+xml(title)+'</text>'+rows+'<path d="M64 804H836" stroke="#62646e"/><text x="64" y="850" font-family="sans-serif" font-size="16" fill="#b8b9c9">SCAN STATUS · NOT ORIGINAL PRINT</text></svg>');
 }
 const coverFallback=page('2112',['Rush','1976','Artwork unavailable — reconstructed cover']);
 const discFallback=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"><defs><linearGradient id="s" x2="1" y2="1"><stop stop-color="#b3b8bc"/><stop offset=".3" stop-color="#e9e5df"/><stop offset=".7" stop-color="#98a8b0"/><stop offset="1" stop-color="#d7d8d6"/></linearGradient></defs><rect width="900" height="900" fill="#f7f7f7"/><circle cx="450" cy="450" r="444" fill="url(#s)" stroke="#73777c" stroke-width="4"/><text x="450" y="200" font-family="sans-serif" font-size="52" text-anchor="middle" fill="#222">RUSH</text><text x="450" y="272" font-family="serif" font-size="72" text-anchor="middle" fill="#a12c3a">2112</text><text x="450" y="695" font-size="20" font-family="sans-serif" text-anchor="middle" fill="#333">RECONSTRUCTED DISC</text><circle cx="450" cy="450" r="100" fill="#ddd" stroke="#555"/><circle cx="450" cy="450" r="57" fill="#f7f7f7"/></svg>');
@@ -35,12 +35,9 @@ const [cover,disc,back,inside]=await Promise.all([
 const square=buf=>sharp(buf).resize(900,900,{fit:'contain',background:'#101116'}).png().toBuffer();
 async function texture(buf,path,size=900){ await sharp(buf).resize(size,size,{fit:'contain',background:'#101116'}).webp({quality:91}).toFile(dir+'/'+path); }
 await Promise.all([texture(cover,'cover.webp'),texture(cover,'cover-small.webp',320),texture(disc,'disc.webp'),texture(disc,'disc-small.webp',320),texture(back,'back.webp'),texture(back,'booklet-back.webp')]);
-const spreads=[
-  [page('Side one',['I. Overture','II. The Temples of Syrinx','III. Discovery','IV. Presentation','V. Oracle: The Dream','VI. Soliloquy','VII. Grand Finale']),page('Side two',['A Passage to Bangkok','The Twilight Zone','Lessons','Tears','Something for Nothing'])],
-  [inside,page('Credits',['Geddy Lee · bass, vocals','Alex Lifeson · guitars','Neil Peart · drums, lyrics','Rush and Terry Brown · production','Hugh Syme · artwork','Recorded at Toronto Sound'])],
-  [page('The year 2112',['A futuristic society controls art','and knowledge. A man discovers','an instrument and imagines','a world with creative freedom.','The seven-part suite follows','his confrontation with that order.']),page('Read along',['Read the official lyrics and','album notes at rush.com.','Official album page:','rush.com/albums/2112/','Use Spotify to hear the full album.'])]
-];
-for(let i=0;i<spreads.length;i++){const [left,right]=await Promise.all(spreads[i].map(square));await sharp({create:{width:1800,height:900,channels:3,background:'#101116'}}).composite([{input:left,left:0,top:0},{input:right,left:900,top:0}]).webp({quality:92}).toFile(dir+'/booklet/0'+(i+2)+'.webp');}
+// Do not fabricate the 1997 booklet. Unknown pages are deliberately labelled as missing.
+const missing=page('Scan unavailable',['1997 CD booklet','Original page not verified.']);
+for(let i=0;i<3;i++){const [left,right]=await Promise.all([square(missing),square(missing)]);await sharp({create:{width:1800,height:900,channels:3,background:'#101116'}}).composite([{input:left,left:0,top:0},{input:right,left:900,top:0}]).webp({quality:92}).toFile(dir+'/booklet/0'+(i+2)+'.webp');}
 // Resolve real Apple track IDs rather than guessing; when unavailable the Spotify link still works.
 try{
  const res=await fetch('https://itunes.apple.com/lookup?id=1445876680&entity=song&country=us',{signal:AbortSignal.timeout(10000)});

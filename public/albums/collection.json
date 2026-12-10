@@ -55,7 +55,8 @@
       "sources": {
         "official": "https://www.rush.com/albums/2112/",
         "artwork": "https://cygnus-x1.net/links/rush/imagedb-2112.php",
-        "bookletFormat": "Reconstructed eight-page companion booklet with original artwork where available, original editorial text and track titles; not a scan of a single CD edition. Full lyrics linked on artist website."
+        "bookletFormat": "Target edition: 1997 European CD, Anthem/Mercury 534 626-2. Interior scans not verified; placeholders explicitly indicate missing scans. Local import available in listening reader.",
+        "booklet": "https://musicbrainz.org/release/f5c98d12-ab79-4f62-8592-115a2b70f58d/cover-art"
       },
       "coverSmall": "cover-small.webp",
       "disc": "disc.webp",

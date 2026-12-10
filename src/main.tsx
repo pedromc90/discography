@@ -831,6 +831,31 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     album: selected, shown: listening,
     onPlaying: (playing) => { diag.log(`onPlaying(${playing})`); scene?.setPlaying(playing); }, onDisplay: (track, seconds) => scene?.setDisplay(track, seconds),
   });
+  // Independent reader overlay: keep the physical disc seated and the preview engine active.
+  const [readerOpen, setReaderOpen] = createSignal(false);
+  const [readerIndex, setReaderIndex] = createSignal(0);
+  const [localScans, setLocalScans] = createSignal<string[]>([]);
+  const [scanError, setScanError] = createSignal('');
+  let swipeStart = 0;
+  const readerPages = createMemo(() => {
+    const a = selected();
+    if (a.id === 'rush-2112' && localScans().length) return localScans();
+    if (a.id === 'rush-2112') return [a.cover].filter((p): p is string => Boolean(p));
+    return [a.cover, ...(a.bookletScans ?? []), a.bookletBack].filter((p): p is string => Boolean(p));
+  });
+  const turnReader = (direction: number) => setReaderIndex(i => Math.max(0, Math.min(readerPages().length - 1, i + direction)));
+  const openReader = () => { setReaderIndex(0); setScanError(''); setReaderOpen(true); };
+  const importReaderScans = (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const files = Array.from(input.files ?? []).filter(file => file.type.startsWith('image/')).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    if (!files.length) { setScanError('Selecione imagens das páginas do encarte.'); return; }
+    localScans().forEach(url => URL.revokeObjectURL(url));
+    setLocalScans(files.map(file => URL.createObjectURL(file)));
+    setReaderIndex(0);
+    setScanError('');
+  };
+  createEffect(() => { if (!seated()) setReaderOpen(false); });
+  onCleanup(() => localScans().forEach(url => URL.revokeObjectURL(url)));
   let playButton!: HTMLButtonElement;
   // The track phones show under the transport row: on a change the old one fades out, then the new
   // one fades in, as the caption does.
@@ -1146,6 +1171,12 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
 
   // The scene owns the motion and reports the case in front back through setActive.
   function onKeyDown(event: KeyboardEvent) {
+    if (readerOpen()) {
+      if (event.key === 'Escape') { event.preventDefault(); setReaderOpen(false); }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); turnReader(-1); }
+      if (event.key === 'ArrowRight') { event.preventDefault(); turnReader(1); }
+      return;
+    }
     // The booklet: the arrow keys turn its pages, Home and End go to its covers, Escape closes it.
     if (bookletOpen()) {
       if (event.altKey || event.metaKey || event.ctrlKey || !scene) return;
@@ -1361,9 +1392,43 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
           inert={browsing() || pageArrows() ? undefined : true} onClick={() => (bookletOpen() ? scene?.turnPage(1) : scene?.step(1))} {...cursor.button}>→</button>
         <button class="case-action is-right" classList={{ 'is-shown': caseActions(), 'has-bubble': canBubble }} type="button" ref={listenButton}
           inert={caseActions() ? undefined : true} onClick={() => { if (!busy()) scene?.insert(); }} {...cursor.button}>Listen</button>
-        <a class="case-action store-link is-right" classList={{ 'is-shown': seated(), 'has-bubble': canBubble }} href={selected().id === 'rush-2112' ? 'https://www.rush.com/albums/2112/' : buyLink()} target="_blank" rel="noopener"
-          inert={seated() ? undefined : true} {...cursor.button}>{selected().id === 'rush-2112' ? 'Lyrics / notes' : 'Buy the CD'}</a>
+        <button class="case-action is-right" classList={{ 'is-shown': seated(), 'has-bubble': canBubble }} type="button"
+          inert={seated() ? undefined : true} onClick={openReader} {...cursor.button}>Encarte</button>
       </footer>
+      <Show when={readerOpen()}>
+        <section class="listening-reader" role="dialog" aria-label="Encarte durante a reprodução" aria-modal="true">
+          <header class="reader-head">
+            <span>{selected().artist} · {selected().title}</span>
+            <span class="reader-page-count">{readerIndex()+1} / {readerPages().length}</span>
+            <button type="button" onClick={() => setReaderOpen(false)}>Fechar ×</button>
+          </header>
+          <div class="reader-sheet" onPointerDown={e => { swipeStart = e.clientX; }} onPointerUp={e => { const dx = e.clientX - swipeStart; if (Math.abs(dx) > 35) turnReader(dx < 0 ? 1 : -1); }}>
+            <Show when={readerPages()[readerIndex()]} fallback={<p>Digitalização indisponível.</p>}>
+              <img src={readerPages()[readerIndex()]} alt={'Página ' + (readerIndex()+1)} draggable={false}/>
+            </Show>
+          </div>
+          <Show when={selected().id === 'rush-2112'}>
+            <div class="reader-sources">
+              <Show when={!localScans().length}><span>Encarte de 1997: páginas internas ainda não verificadas.</span></Show>
+              <label class="reader-import">Importar páginas<input type="file" accept="image/*" multiple onChange={importReaderScans}/></label>
+              <a href="https://musicbrainz.org/release/f5c98d12-ab79-4f62-8592-115a2b70f58d/cover-art" target="_blank" rel="noopener">Acervo 1997 ↗</a>
+              <a href="https://www.rush.com/albums/2112/" target="_blank" rel="noopener">Letras oficiais ↗</a>
+              <Show when={scanError()}><span role="status">{scanError()}</span></Show>
+            </div>
+          </Show>
+          <footer class="reader-transport">
+            <button type="button" disabled={readerIndex() === 0} onClick={() => turnReader(-1)} aria-label="Página anterior">←</button>
+            <div class="reader-audio">
+              <button type="button" aria-label="Faixa anterior" disabled={!previews.playable()} onClick={() => previews.button('previous')}>|◀</button>
+              <button type="button" aria-label="Reproduzir" disabled={!previews.playable()} onClick={() => previews.button('play')}>▶</button>
+              <button type="button" aria-label="Pausar" disabled={!previews.playable()} onClick={() => previews.button('pause')}>Ⅱ</button>
+              <button type="button" aria-label="Próxima faixa" disabled={!previews.playable()} onClick={() => previews.button('next')}>▶|</button>
+              <span>{selected().tracks?.[previews.current()]?.title ?? 'Prévia musical'}</span>
+            </div>
+            <button type="button" disabled={readerIndex() >= readerPages().length-1} onClick={() => turnReader(1)} aria-label="Próxima página">→</button>
+          </footer>
+        </section>
+      </Show>
       {/* The about page: what the project is (no album count, so it holds whatever the collection
           has), and a credit at the bottom, as on the old title screen. Over the row, which fades out meanwhile and comes back as it was. */}
       <section class="about" classList={{ 'is-shown': aboutOpen(), 'has-bubble': canBubble }} aria-label="About Discography"
