@@ -28,6 +28,20 @@ try {
    await page.waitForFunction(id=>window.scene?.opened>=0&&!window.scene.viewBusy()&&location.hash.includes(id+'/open'),id,{timeout:150000});
    assert.equal(await page.evaluate(()=>window.scene===window.__initialScene),true,'reader instance unchanged');
    assert.equal(page.context().pages().length,1,'no new tab');
+   if(id==='close-to-the-edge'){
+    await page.evaluate(()=>window.scene.openBooklet());
+    await page.getByRole('button',{name:'Ampliar encarte'}).waitFor({state:'visible',timeout:150000});
+    await page.getByRole('button',{name:'Ampliar encarte'}).click();
+    const reader=page.getByRole('dialog',{name:'Leitura ampliada do encarte'});
+    await reader.waitFor({state:'visible'});
+    await reader.getByRole('button',{name:'Ampliar zoom'}).click();
+    await reader.locator('.reader-sheet.is-zoomed').waitFor({state:'visible'});
+    assert.equal(await reader.locator('.reader-paper>img').first().evaluate(async img=>{await img.decode();return img.naturalWidth>0;}),true);
+    await reader.getByRole('button',{name:'Fechar ×'}).click();
+    await page.evaluate(()=>window.scene.closeBooklet());
+    await page.waitForFunction(()=>!window.scene.viewBusy(),undefined,{timeout:150000});
+    console.log('PASS enlarged booklet reading',width,height);
+   }
    await page.locator('.shelf-return-button').click();
    await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.dataset.physicalCase===slug,slug,{timeout:15000});
    await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.getAttribute('data-returned')===slug,slug,{timeout:30000});
