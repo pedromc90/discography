@@ -351,6 +351,7 @@ interface JewelCase extends Push {
   artSmall: boolean;
   // Whether the back insert and the booklet's back page have been asked for (loadInsert).
   insertLoaded: boolean;
+  insertReady: boolean;
   // How the whole page stack bends, including its shadow passes.
   bend: THREE.IUniform<THREE.Vector4>;
   // How far the sheets under the outer one are tucked in, 0 to 1 (see bookletTuck).
@@ -1863,11 +1864,10 @@ function seatInBooklet(model: LeafThroughObject) {
   model.scale.setScalar(C.bookletSize * MM);
 }
 
-// The page object's layout options. One page at a time (phones) it loops: LeafThrough turns the
-// last page, the back cover, only then, and turning it shuts the booklet back onto its cover. The
-// open spread stops on its back page.
+// A physical booklet ends on its last printed side. Reverse the turn to return to the cover.
+// In particular, do not run the single-layout wrap animation over the final image.
 function bookletLayout(layout: 'spread' | 'single') {
-  return { layout, loop: layout === 'single' };
+  return { layout, loop: false };
 }
 
 // The page object's lighting options: the sun as the booklet view's, and whether its sheets cast
@@ -1969,7 +1969,7 @@ function makeCase(shared: SharedResources, album: Album, seed: number, renderer:
   const pick = new THREE.Mesh(geometries.casePick, materials.pick);
   group.add(pick);
   return {
-    group, spin, body, lid, booklet, bookletModel, bookletSources, bookletTextures: [], bookletTuck, bookletFlatten, sheetGap, stackLoft, bookletReady: false, bookletLoaded: false, artLoaded: false, artSmall: false, insertLoaded: false, pick, disc, prints, bend, plastic, disposed: false,
+    group, spin, body, lid, booklet, bookletModel, bookletSources, bookletTextures: [], bookletTuck, bookletFlatten, sheetGap, stackLoft, bookletReady: false, bookletLoaded: false, artLoaded: false, artSmall: false, insertLoaded: false, insertReady: false, pick, disc, prints, bend, plastic, disposed: false,
     open: 0, openTween: null, hover: 0, spinX: 0, spinY: 0, spinRest: 0, resetTween: null, placed: false, envTurn: 0, discRest, bookletRest,
     pushX: 0, pushY: 0, pushZ: 0, pushVX: 0, pushVY: 0, pushVZ: 0, pushRotX: 0, pushRotY: 0, pushRotVX: 0, pushRotVY: 0,
   };
@@ -3144,7 +3144,9 @@ export class GalleryScene {
       if (item.disposed) return;
       this.setPrint(item, 'insert', makeInsertCanvas(album, back));
       this.setPrint(item, 'bookletBack', bookletBack ? makeSquareCanvas(bookletBack, album.bookletBackCrop) : makeBookletBackCanvas(album));
+      item.insertReady = true;
       this.syncBooklet(item);
+      if (this.magazine === item.bookletModel) this.showPages();
     }));
   }
 
@@ -3497,6 +3499,7 @@ export class GalleryScene {
       this.reading = this.opened;
       this.magazine = item.bookletModel;
       this.magazineReady = item.bookletLoaded && item.bookletReady;
+      this.loadInsert(item, this.albums[this.reading]);
       item.bookletModel.update({ lighting: bookletLighting(true) });
       // Out of the case the booklet hangs off the scene; updateBooklet moves it from the lid to the middle.
       this.scene.add(item.booklet);
@@ -3543,14 +3546,17 @@ export class GalleryScene {
 
   // From the page's controls: a page either way, or straight to one.
   turnPage(delta: number) {
-    if (!this.inBooklet || !this.bookletShown || !this.magazine) return;
-    if (delta > 0) this.magazine.next();
-    else this.magazine.prev();
+    if (!this.inBooklet || !this.bookletShown || !this.magazine || this.magazine.turning) return;
+    const pages = this.magazine.visiblePages;
+    if (delta > 0 && (pages[pages.length - 1] ?? 0) < this.magazine.pageCount - 1) this.magazine.next();
+    else if (delta < 0 && (pages[0] ?? 0) > 0) this.magazine.prev();
+    this.request();
   }
 
   turnTo(page: number) {
-    if (!this.inBooklet || !this.bookletShown || !this.magazine) return;
-    this.magazine.goTo(page, { animate: !this.reducedMotion });
+    if (!this.inBooklet || !this.bookletShown || !this.magazine || this.magazine.turning) return;
+    this.magazine.goTo(clamp(page, 0, this.magazine.pageCount - 1), { animate: !this.reducedMotion });
+    this.request();
   }
 
   private animateRead(to: number, atOnce = false) {
@@ -3633,7 +3639,10 @@ export class GalleryScene {
         // With the count it was made with, LeafThrough swaps the pages in place, in this task (they
         // are textures), and the booklet stays ready. A scan left out changes the count: that
         // rebuilds it, and it is ready again with its ready event.
-        if (pages.length !== item.bookletModel.pageCount) item.bookletReady = false;
+        if (pages.length !== item.bookletModel.pageCount) {
+          item.bookletReady = false;
+          this.magazineReady = false;
+        }
         // From now on these are the booklet's pages: a cover or back page arriving later
         // (setPrint, syncBooklet) replaces its own page among them. Reset to the blank inside
         // pages instead, a phone opened straight into the booklet lost its scans to the full-size
@@ -3654,7 +3663,7 @@ export class GalleryScene {
   // The one being read is shown once it has landed.
   private bookletPagesIn(item: JewelCase) {
     item.bookletReady = true;
-    if (this.magazine !== item.bookletModel) return;
+    if (this.magazine !== item.bookletModel || !item.bookletLoaded) return;
     this.renderer.compile(item.bookletModel, this.camera, this.scene);
     this.magazineReady = true;
     if (this.read >= 1) this.showPages();
@@ -3665,7 +3674,7 @@ export class GalleryScene {
   private showPages() {
     const item = this.cases[this.reading];
     const magazine = this.magazine;
-    if (!item || !magazine || !this.magazineReady || !this.inBooklet || this.bookletShown) return;
+    if (!item || !magazine || !item.bookletLoaded || !item.insertReady || !this.magazineReady || !this.inBooklet || this.bookletShown) return;
     this.bookletShown = true;
     this.bookletShift = this.bookletTarget = 0.5;
     this.scene.add(magazine);
@@ -3752,7 +3761,7 @@ export class GalleryScene {
     const magazine = this.magazine;
     if (!magazine) return;
     const pages = magazine.visiblePages;
-    this.onPage?.(pages[0] ?? 0, pages[pages.length - 1] ?? 0, magazine.pageCount, magazine.layout === 'single');
+    this.onPage?.(pages[0] ?? 0, pages[pages.length - 1] ?? 0, magazine.pageCount, false);
   }
 
   // Whether the open case has finished opening: until then its disc and booklet don't answer, so
@@ -4311,7 +4320,7 @@ export class GalleryScene {
     this.bookletSingle = narrow;
     this.bookletPage = Math.min(narrow ? halfWidth * 2 * C.bookletFitNarrow : halfWidth * C.bookletFitWidth, halfHeight * 2 * C.bookletFitHeight);
     const layout = narrow ? 'single' : 'spread';
-    if (this.bookletShown && this.magazine && this.magazine.layout !== layout) this.magazine.update(bookletLayout(layout));
+    if (this.bookletShown && this.magazine && !this.magazine.turning && this.magazine.layout !== layout) this.magazine.update(bookletLayout(layout));
     // The shadow camera isn't scaled with the rig, so its frustum is in scene units.
     const [across, upDown] = C.bookletShadowReach;
     const page = this.bookletPage;
@@ -4796,6 +4805,13 @@ export class GalleryScene {
     this.bookletFloor.visible = this.bookletFloor.material.opacity > 0;
 
     const magazine = this.magazine;
+    if (magazine && this.bookletShown && !magazine.turning && !this.closingBooklet) {
+      const layout = this.bookletSingle ? 'single' : 'spread';
+      if (magazine.layout !== layout) {
+        magazine.update(bookletLayout(layout));
+        this.reportPage();
+      }
+    }
     if (magazine) this.updateShift(magazine, dt);
     // The rig, and the magazine with it: its pages lie on its z = 0 plane, where the booklet's back
     // page was.
@@ -4942,9 +4958,8 @@ export class GalleryScene {
 
   // Eases bookletShift toward where the magazine should be held in the middle.
   private updateShift(magazine: LeafThroughObject, dt: number) {
-    // One page at a time, it always lies right of the spine. An open spread is centred as soon as
-    // it opens; a closed one (on its cover or back page) only once the last turn has landed, so it
-    // doesn't slide while a page is still turning.
+    // Follow the destination spread throughout a committed turn. The last sheet must not finish
+    // its curl and then suddenly travel sideways as a second, unrelated movement.
     const pages = magazine.visiblePages;
     if (!this.bookletShown || magazine.layout === 'single') this.bookletTarget = 0.5;
     else if (this.closingBooklet) {
@@ -4955,9 +4970,10 @@ export class GalleryScene {
       this.bookletTarget = 0.5 * (1 - (this.closingFrom > 0 ? remaining / this.closingFrom : 0));
     }
     else if (pages.length > 1) this.bookletTarget = 0;
-    else if (!magazine.turning) this.bookletTarget = pages[0] === 0 ? 0.5 : -0.5;
+    else this.bookletTarget = pages[0] === 0 ? 0.5 : -0.5;
     const target = this.bookletTarget;
-    this.bookletShift += (target - this.bookletShift) * (this.reducedMotion ? 1 : Math.min(1, dt * C.bookletCentreFollow));
+    // Exponential damping keeps the centring speed consistent at different refresh rates.
+    this.bookletShift += (target - this.bookletShift) * (this.reducedMotion ? 1 : 1 - Math.exp(-dt * C.bookletCentreFollow));
     if (Math.abs(target - this.bookletShift) < 0.001) this.bookletShift = target;
     else this.forceFrames = Math.max(this.forceFrames, 2);
   }

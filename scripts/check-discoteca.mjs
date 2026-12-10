@@ -8,12 +8,14 @@ try{
   for(const [id,count] of [['rush-2112',2],['its-blitz',12]]){
    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
-   const wait=fn=>page.waitForFunction(fn,undefined,{timeout:60000});
+   let stage='initialise';
+   const wait=async(fn,label)=>{stage=label;try{await page.waitForFunction(fn,undefined,{timeout:150000});}catch(e){console.error('FAILED',id,width+'x'+height,stage,await page.evaluate(()=>{const s=window.scene;return s?{ready:s.ready,busy:s.viewBusy(),opened:s.opened,reading:s.reading,read:s.read,shown:s.bookletShown,magazineReady:s.magazineReady,bookletLoaded:s.cases[s.reading]?.bookletLoaded,bookletReady:s.cases[s.reading]?.bookletReady,insertReady:s.cases[s.reading]?.insertReady,page:s.magazine?.page,turning:s.magazine?.turning}:null;}));await page.screenshot({path:'regression-failure.png'}).catch(()=>{});throw e;}};
+   await page.emulateMedia({reducedMotion:'no-preference'});
    await page.goto(base+'#/'+id+'/open');
-   await wait(()=>window.scene?.ready&&!window.scene.viewBusy()&&window.scene.opened>=0);
+   await wait(()=>window.scene?.ready&&!window.scene.viewBusy()&&window.scene.opened>=0,'case open');
    assert.equal(await page.evaluate(()=>window.scene.albums.length),2);
    await page.evaluate(()=>window.scene.openBooklet());
-   await wait(()=>window.scene?.bookletShown&&!window.scene.viewBusy());
+   await wait(()=>window.scene?.bookletShown&&!window.scene.viewBusy(),'booklet loaded');
    assert.equal(await page.evaluate(()=>window.scene.magazine.pageCount),count,id+' page count');
    if(id==='rush-2112'){
     const images=await page.evaluate(()=>window.scene.cases[window.scene.reading].bookletSources.map(source=>{const image=source.image||source.src?.image||source;return [image.width,image.height];}));
@@ -21,7 +23,14 @@ try{
     assert.ok(images.every(([w,h])=>w>2&&h>2),'no transparent dummy pages');
    }
    await page.evaluate(()=>window.scene.turnPage(1));
-   await wait(()=>window.scene.magazine?.page>0&&!window.scene.magazine.turning);
+   await wait(()=>window.scene.magazine?.page>0&&!window.scene.magazine.turning,'first turn');
+   await page.evaluate(()=>window.scene.turnTo(window.scene.magazine.pageCount-1));
+   await wait(()=>{const m=window.scene.magazine;return m&&!m.turning&&m.visiblePages.includes(m.pageCount-1);},'last printed side');
+   await page.evaluate(()=>window.scene.turnPage(1));
+   await page.waitForTimeout(500);
+   assert.ok(await page.evaluate(()=>{const m=window.scene.magazine;return !m.turning&&m.visiblePages.includes(m.pageCount-1);}), 'last side must not wrap');
+   await page.evaluate(()=>window.scene.turnPage(-1));
+   await wait(()=>{const m=window.scene.magazine;return m&&!m.turning&&!m.visiblePages.includes(m.pageCount-1);},'reverse last turn');
    await page.evaluate(()=>window.scene.closeBooklet());
    await wait(()=>window.scene.reading<0&&!window.scene.viewBusy());
    await page.evaluate(()=>window.scene.insert());

@@ -383,6 +383,8 @@ function bookletPages(album: Album) {
     canvas.width = canvas.height = 1024;
     const panelWidth = image.naturalWidth / panels;
     const context = canvas.getContext('2d')!;
+    context.fillStyle = album.color ?? '#222222';
+    context.fillRect(0, 0, canvas.width, canvas.height);
     if (album.bookletFit === 'contain') {
       // Preserve the complete half-spread, especially its centre edge. Centre-cropping each
       // half separately drops two strips of artwork and breaks continuous shapes at the spine.

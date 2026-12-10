@@ -139,7 +139,7 @@ export function moveQueryToHash() {
 
 export async function loadCollection(): Promise<Collection> {
   const url = albumsUrl('collection.json');
-  const [response, avif] = await Promise.all([fetch(url), avifSupported]);
+  const [response, avif] = await Promise.all([fetch(url, { cache: 'no-cache' }), avifSupported]);
   // Servers with a single-page fallback answer a missing file with the page itself, so a body that
   // isn't JSON also means there is no collection.
   const config: CollectionConfig | null = response.ok ? await response.json().catch(() => null) : null;
