@@ -29,6 +29,11 @@ export function prepareShelf(doc:Document,albums:Album[]){
     const a='#'+slug+':target~main ',r='#return-'+slug+':target~main ';
     rules.push(a+'.flight-'+slug+'{display:block;animation:pull 1.25s cubic-bezier(.37,.06,.24,1) both}',a+'.cd.'+slug+'{visibility:hidden}',a+'.shade{display:block}',a+'.'+slug+'-detail{display:flex}',a+'.cover-'+slug+','+a+'.return-area-'+slug+'{display:block;animation:enable-cover 1.25s steps(1,end) both}',r+'.flight-'+slug+'{display:block;animation:put-back 1.25s cubic-bezier(.37,.06,.24,1) reverse both,retire-flight 1.25s steps(1,end) forwards}',r+'.cd.'+slug+'{animation:restore-photo 1.25s steps(1,end) both}',r+'.shade{display:block;animation:shade-out 1.25s ease both}','@media(prefers-reduced-motion:reduce){'+r+'.cd.'+slug+'{animation-duration:.01s!important}'+r+'.shade{display:none}}');
   }
-  if(list.length>2)doc.querySelector('.side')?.remove();
+  const activeSlugs=new Set(list.map(a=>shelfSlug(a.id)));
+  for(const slug of ['rush','blitz']){
+    if(activeSlugs.has(slug))continue;
+    for(const sel of ['.cd.'+slug,'.flight-'+slug,'.return-area-'+slug,'.cover-'+slug,'.'+slug+'-detail','#'+slug,'#return-'+slug])doc.querySelector(sel)?.remove();
+  }
+  if(list.length!==2||list[1]?.id!=='its-blitz')doc.querySelector('.side')?.remove();
   style.textContent+='\n'+rules.join('\n');
 }
