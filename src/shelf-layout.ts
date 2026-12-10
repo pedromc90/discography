@@ -9,7 +9,13 @@ export function prepareShelf(doc:Document,albums:Album[]){
   for(const [i,album] of list.entries()){
     const slug=shelfSlug(album.id),left=4.179728+i*3.866249,origin=left+1.880878;
     rules.push('.cd.'+slug+'{left:'+left+'cqh}.flight-'+slug+'{--origin:'+origin+'cqh}');
-    if(slug==='rush'||slug==='blitz')continue;
+    if(slug==='rush'){
+      const spine=new URL('spine.webp',album.cover!).href;
+      doc.querySelector<HTMLImageElement>('.cd.rush img')!.src=spine;
+      doc.querySelector<HTMLImageElement>('.flight-rush .spine img')!.src=spine;
+      continue;
+    }
+    if(slug==='blitz')continue;
     if(!/^[a-z0-9-]+$/.test(slug))throw Error('Invalid shelf album id');
     for(const state of [slug,'return-'+slug]){const target=doc.createElement('span');target.className='target';target.id=state;main.before(target);}
     const [cd,box,area,link,detail]=templates.map(node=>node.cloneNode(true) as HTMLElement);
