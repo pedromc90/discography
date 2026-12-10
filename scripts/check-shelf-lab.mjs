@@ -7,7 +7,7 @@ try {
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base);
-  const shelf=page.frameLocator('.discoteca-shelf-frame');
+  const shelf=page.locator('.discoteca-shelf-frame');
   await page.waitForFunction(()=>window.scene?.ready&&!window.scene.viewBusy(),undefined,{timeout:150000});
   await page.evaluate(()=>window.__initialScene=window.scene);
   for(const [slug,id] of [['rush','rush-2112'],['blitz','its-blitz']]){
@@ -17,7 +17,7 @@ try {
    assert.equal(await page.evaluate(()=>window.scene===window.__initialScene),true,'reader instance unchanged');
    assert.equal(page.context().pages().length,1,'no new tab');
    await page.locator('.shelf-return-button').click();
-   await shelf.locator('html[data-returned="'+slug+'"]').waitFor({state:'attached',timeout:30000});
+   await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.getAttribute('data-returned')===slug,slug,{timeout:30000});
    await shelf.locator('.cd.'+slug).waitFor({state:'visible',timeout:10000});
    assert.ok(await shelf.locator('.cd.'+slug).isVisible(),'returned to shelf');
    assert.equal(await page.evaluate(()=>window.scene===window.__initialScene),true,'reader still mounted after return');

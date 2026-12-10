@@ -10,6 +10,7 @@ import type { PageSource } from 'leafthrough';
 import { createSpotify, prepareSpotify } from './spotify';
 import './style.css';
 import './shelf-integration.css';
+import shelfMarkup from './shelf-markup.html?raw';
 
 const repository = 'https://github.com/dmtrbrl/discography';
 
@@ -1223,22 +1224,24 @@ function Gallery(props: { collection: Collection }) {
     }
   }, { defer: true }));
 
-  // The real Gallery/Spotify instance is never remounted when toggling the shelf.
-  // The iframe contains only the approved, local shelf artwork and CSS animations.
+  // One native application: the shelf is an isolated DOM layer, not a second page.
   const [shelfVisible, setShelfVisible] = createSignal(!link.album && !link.about);
   const [fromShelf, setFromShelf] = createSignal(false);
-  let shelfFrame!: HTMLIFrameElement;
+  let shelfHost!: HTMLDivElement;
+  let cabinet: ShadowRoot | undefined;
   let lastAlbum = link.album;
   const allowed = new Set(['rush-2112', 'its-blitz'].filter(id => props.collection.albums.some(a => a.id === id)));
+  function selectShelfState(state: string) {
+    if (!cabinet) return;
+    for (const target of cabinet.querySelectorAll('.target')) target.classList.toggle('active', target.id === state);
+    shelfHost.dataset.shelfState = state;
+  }
   function openFromShelf(album: string) {
     if (!shelfVisible() || !allowed.has(album)) return;
     lastAlbum = album;
     setFromShelf(true);
     const [, current, mode] = location.pathname.split('/');
-    // Reenter the same active album without touching its playback or booklet state.
-    if (current !== album || !mode) {
-      navigate(galleryPath(album, 'open'), { replace: true, scroll: false });
-    }
+    if (current !== album || !mode) navigate(galleryPath(album, 'open'), { replace: true, scroll: false });
     setShelfVisible(false);
   }
   function returnToShelf() {
@@ -1247,28 +1250,50 @@ function Gallery(props: { collection: Collection }) {
     const album = lastAlbum && allowed.has(lastAlbum) ? lastAlbum : current;
     setShelfVisible(true);
     if (allowed.has(album)) {
-      // The cabinet is same-origin. Reveal it before starting the CSS animation;
-      // background frames may suspend animation while the reader is visible.
       const slug = album === 'rush-2112' ? 'rush' : 'blitz';
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (!shelfVisible() || !shelfFrame?.contentWindow) return;
-        const frame = shelfFrame.contentWindow;
-        frame.document.documentElement.removeAttribute('data-returned');
-        frame.location.replace('#return-' + slug);
-      }));
+      // A class change does not depend on iframe visibility, fragment navigation, or history.
+      selectShelfState('return-' + slug);
+    } else selectShelfState('idle');
+  }
+  onMount(() => {
+    cabinet = shelfHost.attachShadow({mode:'open'});
+    const parsed = new DOMParser().parseFromString(shelfMarkup, 'text/html');
+    const stylesheet = document.createElement('style');
+    stylesheet.textContent = (parsed.querySelector('style')?.textContent ?? '')
+      .replaceAll(':target', '.active')
+      .replaceAll('html,body{', ':host{')
+      .replaceAll('body{', ':host{') +
+      '\n:host{display:block;position:fixed;inset:0;overflow:hidden}';
+    cabinet.append(stylesheet);
+    for (const node of Array.from(parsed.body.children)) {
+      if (node.tagName !== 'SCRIPT') cabinet.append(document.importNode(node,true));
     }
-  }
-  function onShelfMessage(event: MessageEvent) {
-    if (event.origin !== window.location.origin || event.source !== shelfFrame?.contentWindow) return;
-    if (event.data?.type === 'discoteca:open' && typeof event.data.album === 'string') openFromShelf(event.data.album);
-  }
-  onMount(() => window.addEventListener('message', onShelfMessage));
-  onCleanup(() => window.removeEventListener('message', onShelfMessage));
+    // URLs remain local to the built application, including when deployed under a subfolder.
+    for (const img of cabinet.querySelectorAll<HTMLImageElement>('img')) {
+      const src = img.getAttribute('src');
+      if (src?.startsWith('./albums/')) img.src = new URL(import.meta.env.BASE_URL + src.slice(2), window.location.href).href;
+    }
+    cabinet.addEventListener('click', event => {
+      const a = event.composedPath().find(node => node instanceof HTMLAnchorElement) as HTMLAnchorElement | undefined;
+      if (!a) return;
+      const href = a.getAttribute('href') ?? '';
+      const album = href.match(/#\\/(rush-2112|its-blitz)\\/open$/)?.[1];
+      if (album) { event.preventDefault(); openFromShelf(album); }
+      else if (href.startsWith('#')) { event.preventDefault(); selectShelfState(href.slice(1)); }
+    });
+    cabinet.addEventListener('animationend', event => {
+      const e = event as AnimationEvent;
+      if (e.animationName !== 'put-back') return;
+      const state = shelfHost.dataset.shelfState;
+      if (state !== 'return-rush' && state !== 'return-blitz') return;
+      shelfHost.dataset.returned = state.slice(7);
+      selectShelfState('idle');
+    });
+  });
   return <>
     <App collection={props.collection} link={link} jump={jump} onPath={write} shelfVisible={shelfVisible} fromShelf={fromShelf} onShelf={returnToShelf} />
-    <iframe ref={shelfFrame} class="discoteca-shelf-frame" classList={{ 'is-visible': shelfVisible() }}
-      src={import.meta.env.BASE_URL + 'shelf-lab.html'} title="Estante de CDs" aria-hidden={!shelfVisible()}
-      tabIndex={shelfVisible() ? 0 : -1} inert={!shelfVisible() ? true : undefined} />
+    <div ref={shelfHost} class="discoteca-shelf-frame" classList={{ 'is-visible': shelfVisible() }}
+      role="region" aria-label="Estante de CDs" aria-hidden={!shelfVisible()} inert={!shelfVisible() ? true : undefined} />
   </>;
 }
 
