@@ -1,0 +1,6 @@
+/* Approved shelf is a full-bleed overlay, not a second reader. */
+.discoteca-shelf-frame{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:12000;background:#79502e;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s ease,visibility 0s linear .35s}
+.discoteca-shelf-frame.is-visible{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .35s ease,visibility 0s}
+.shelf-return-button{position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);left:calc(env(safe-area-inset-left,0px) + 18px);z-index:10;background:none;border:0;color:var(--ink);padding:8px;font:italic 16px Georgia,serif;cursor:pointer}
+.shelf-return-button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.discoteca-shelf-frame{transition:none}}

@@ -9,6 +9,7 @@ import type { Album, Collection, GalleryLink, GalleryMode, Theme } from './colle
 import type { PageSource } from 'leafthrough';
 import { createSpotify, prepareSpotify } from './spotify';
 import './style.css';
+import './shelf-integration.css';
 
 const repository = 'https://github.com/dmtrbrl/discography';
 
@@ -421,7 +422,7 @@ function bookletPages(album: Album) {
   return pages;
 }
 
-function App(props: { collection: Collection; link: GalleryLink; jump: () => GalleryLink | null; onPath: (path: string) => void }) {
+function App(props: { collection: Collection; link: GalleryLink; jump: () => GalleryLink | null; onPath: (path: string) => void; shelfVisible: Accessor<boolean>; fromShelf: Accessor<boolean>; onShelf: () => void }) {
   const { albums, theme } = props.collection;
   let stage!: HTMLDivElement;
   let scene: GalleryScene | undefined;
@@ -815,7 +816,10 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     if (aboutOpen()) closeAbout();
     else if (bookletOpen()) scene?.closeBooklet();
     else if (listening()) scene?.eject();
-    else scene?.close();
+    else {
+      scene?.close();
+      if (props.fromShelf()) props.onShelf();
+    }
   }
 
   // The about page opens from its link in the corner, where Close then takes over, and closes with
@@ -835,6 +839,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
 
   // The scene owns the motion and reports the case in front back through setActive.
   function onKeyDown(event: KeyboardEvent) {
+    if (props.shelfVisible()) return;
     if (readerOpen()) {
       if (event.key === 'Escape') { event.preventDefault(); setReaderOpen(false); }
       if (event.key === 'ArrowLeft') { event.preventDefault(); turnReader(-1); }
@@ -961,7 +966,10 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   });
 
   return (
-    <main class="app-shell">
+    <main class="app-shell" inert={props.shelfVisible() ? true : undefined}>
+      <Show when={revealed() && !readerOpen()}>
+        <button type="button" class="shelf-return-button" onClick={props.onShelf} aria-label="Voltar à estante">← Estante</button>
+      </Show>
       <div class="stage" classList={{ 'is-hidden': !revealed() || aboutOpen(), 'has-bubble': canBubble }} ref={stage} role="region" aria-label="Interactive album gallery" {...cursor.surface} />
       <header class="masthead" classList={{ 'is-hidden': !revealed() }}>
         {/* From the player or the booklet, back to the gallery's start (a jump, see Gallery). An open
@@ -1215,7 +1223,45 @@ function Gallery(props: { collection: Collection }) {
     }
   }, { defer: true }));
 
-  return <App collection={props.collection} link={link} jump={jump} onPath={write} />;
+  // The real Gallery/Spotify instance is never remounted when toggling the shelf.
+  // The iframe contains only the approved, local shelf artwork and CSS animations.
+  const [shelfVisible, setShelfVisible] = createSignal(!link.album && !link.about);
+  const [fromShelf, setFromShelf] = createSignal(false);
+  let shelfFrame!: HTMLIFrameElement;
+  let lastAlbum = link.album;
+  const allowed = new Set(['rush-2112', 'its-blitz'].filter(id => props.collection.albums.some(a => a.id === id)));
+  function openFromShelf(album: string) {
+    if (!shelfVisible() || !allowed.has(album)) return;
+    lastAlbum = album;
+    setFromShelf(true);
+    const [, current, mode] = location.pathname.split('/');
+    // Reenter the same active album without touching its playback or booklet state.
+    if (current !== album || !mode) {
+      navigate(galleryPath(album, 'open'), { replace: true, scroll: false });
+    }
+    setShelfVisible(false);
+  }
+  function returnToShelf() {
+    if (shelfVisible()) return;
+    const current = location.pathname.split('/')[1];
+    const album = lastAlbum && allowed.has(lastAlbum) ? lastAlbum : current;
+    setShelfVisible(true);
+    if (allowed.has(album)) {
+      requestAnimationFrame(() => shelfFrame?.contentWindow?.postMessage({ type: 'discoteca:return', album }, window.location.origin));
+    }
+  }
+  function onShelfMessage(event: MessageEvent) {
+    if (event.origin !== window.location.origin || event.source !== shelfFrame?.contentWindow) return;
+    if (event.data?.type === 'discoteca:open' && typeof event.data.album === 'string') openFromShelf(event.data.album);
+  }
+  onMount(() => window.addEventListener('message', onShelfMessage));
+  onCleanup(() => window.removeEventListener('message', onShelfMessage));
+  return <>
+    <App collection={props.collection} link={link} jump={jump} onPath={write} shelfVisible={shelfVisible} fromShelf={fromShelf} onShelf={returnToShelf} />
+    <iframe ref={shelfFrame} class="discoteca-shelf-frame" classList={{ 'is-visible': shelfVisible() }}
+      src={import.meta.env.BASE_URL + 'shelf-lab.html'} title="Estante de CDs" aria-hidden={!shelfVisible()}
+      tabIndex={shelfVisible() ? 0 : -1} inert={!shelfVisible() ? true : undefined} />
+  </>;
 }
 
 // The page is the collection's gallery, or why it couldn't load. An unknown album, or any other

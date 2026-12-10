@@ -1,0 +1,28 @@
+name: Shelf lab integration
+on:
+  push:
+    branches: [lab/shelf-v9]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          npm run dev > /tmp/discoteca-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          node scripts/check-shelf-lab.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discoteca-shelf-lab-v9
+          path: dist
