@@ -12,6 +12,9 @@ try {
   await page.evaluate(()=>window.__initialScene=window.scene);
   for(const [slug,id] of [['rush','rush-2112'],['blitz','its-blitz']]){
    await shelf.locator('.cd.'+slug).click();
+   await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.getAttribute('data-physical-case')===slug,slug,{timeout:30000});
+   await shelf.locator('.physical-shelf-case').waitFor({state:'visible',timeout:10000});
+   await page.screenshot({path:'shelf-'+slug+'-'+width+'x'+height+'.png'});
    await shelf.locator('.cover-'+slug).click({timeout:15000});
    await page.waitForFunction(id=>window.scene?.opened>=0&&!window.scene.viewBusy()&&location.hash.includes(id+'/open'),id,{timeout:150000});
    assert.equal(await page.evaluate(()=>window.scene===window.__initialScene),true,'reader instance unchanged');

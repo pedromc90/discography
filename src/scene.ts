@@ -2954,6 +2954,79 @@ export class GalleryScene {
     shown?.();
   }
 
+
+  // The shelf uses the very same moulded shells, millimetre dimensions and plastic
+  // shader as the reader. A small independent canvas keeps the reader/player intact.
+  createShelfCasePreview() {
+    const renderer = new THREE.WebGLRenderer({alpha:true, antialias:true, powerPreference:'low-power'});
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = C.exposure;
+    renderer.setPixelRatio(1);
+    const width = 640, height = Math.round(width * C.caseHeight / C.caseWidth);
+    renderer.setSize(width, height, false);
+    const stage = new THREE.Scene();
+    const source = new THREE.CanvasTexture(makeEnvironmentCanvas());
+    source.mapping = THREE.EquirectangularReflectionMapping;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const environment = pmrem.fromEquirectangular(source);
+    source.dispose(); pmrem.dispose();
+    stage.environment = environment.texture;
+    stage.environmentIntensity = C.environmentIntensity;
+    stage.add(new THREE.AmbientLight('#ffffff', C.ambientIntensity));
+    const key = new THREE.DirectionalLight(C.keyColor, C.keyIntensity);
+    key.position.set(C.keyX,C.keyY,6);
+    const fill = new THREE.DirectionalLight('#ffffff', C.fillIntensity);
+    fill.position.set(-5,-2,4);
+    const rim = new THREE.DirectionalLight(C.rimColor,C.rimIntensity);
+    rim.position.set(0,3,-6);
+    stage.add(key,fill,rim);
+    // A narrow perspective and a slight clearance match the approved CSS path
+    // while keeping the physical front and side walls within the canvas.
+    const camera = new THREE.PerspectiveCamera(18,width/height,0.1,100);
+    camera.position.z = C.caseHeight*MM*1.08/(2*Math.tan(THREE.MathUtils.degToRad(9)));
+    camera.lookAt(0,0,0);
+    const body = new THREE.Group();
+    stage.add(body);
+    const geometry = new THREE.PlaneGeometry(C.bookletSize*MM,C.bookletSize*MM);
+    const print = new THREE.MeshStandardMaterial({color:'#ffffff',roughness:C.printRough,side:THREE.FrontSide});
+    const cover = new THREE.Mesh(geometry,print);
+    cover.position.set(CASE.bookletX*MM,0,(CASE.booklet+C.bookletThickness/2)*MM);
+    const insertPrint = new THREE.MeshStandardMaterial({color:'#ffffff',roughness:C.printRough,side:THREE.DoubleSide});
+    const insert = new THREE.Mesh(this.shared.geometries.insert,insertPrint);
+    const trayMaterial = new THREE.MeshPhysicalMaterial({color:C.trayColor,roughness:C.trayRough,clearcoat:0.15,clearcoatRoughness:0.35,normalMap:this.shared.textures.trayNormal,normalScale:new THREE.Vector2(0.45,0.45)});
+    const tray = new THREE.Mesh(this.shared.geometries.tray,trayMaterial);
+    const plastic = makeCasePlastic(this.shared,0.37);
+    const base = new THREE.Mesh(this.shared.geometries.baseShell,plastic);
+    const lid = new THREE.Mesh(this.shared.geometries.lidShell,plastic);
+    lid.position.x=CASE.hingeX*MM;
+    body.add(insert,tray,cover,base,lid);
+    const canvas=renderer.domElement;
+    canvas.setAttribute('aria-hidden','true');
+    canvas.className='physical-shelf-case';
+    return {
+      canvas,
+      draw: (id:string,yaw:number) => {
+        const item=this.cases[this.albums.findIndex(album=>album.id===id)];
+        if(!item?.artLoaded || !item.prints.cover.map || renderer.getContext().isContextLost())return false;
+        if(print.map!==item.prints.cover.map){print.map=item.prints.cover.map;print.needsUpdate=true;}
+        if(insertPrint.map!==item.prints.insert.map){insertPrint.map=item.prints.insert.map;insertPrint.needsUpdate=true;}
+        insertPrint.color.copy(item.prints.insert.color);
+        // The front tilts subtly as it turns towards the viewer; the actual
+        // environment reflection follows the normals, never the printed image.
+        const front=Math.max(0,Math.cos(yaw));
+        body.rotation.set(-0.20*front,yaw,0,'YXZ');
+        renderer.render(stage,camera);
+        return true;
+      },
+      destroy: () => {
+        geometry.dispose();print.dispose();insertPrint.dispose();trayMaterial.dispose();plastic.dispose();
+        environment.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();
+      }
+    };
+  }
+
   private addLights() {
     this.ambientLight = new THREE.AmbientLight('#ffffff', C.ambientIntensity);
     this.scene.add(this.ambientLight);
