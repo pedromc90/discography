@@ -1,0 +1,22 @@
+{
+  "release": "ea2b692d-bdc0-42b1-9222-cbc13ea31239",
+  "ids": {
+    "cover": "36665274371",
+    "back": "36665275399",
+    "disc": "36665280826",
+    "booklet": [
+      "36665276138",
+      "36665277185",
+      "36665278484",
+      "36665279387"
+    ],
+    "tray": "36665280145"
+  },
+  "order": "Outer spread matched to original cover; interior spreads retain archive order.",
+  "matchCover": {
+    "score": 3.7337962962962963,
+    "i": 0,
+    "j": 1
+  },
+  "pageCount": 8
+}

@@ -220,6 +220,93 @@
           "tray": "22108424455"
         }
       }
+    },
+    {
+      "id": "crime-of-the-century",
+      "artist": "Supertramp",
+      "title": "Crime of the Century",
+      "year": "1974",
+      "kind": "Studio album",
+      "cover": "cover.webp",
+      "coverSmall": "cover-small.webp",
+      "disc": "disc.webp",
+      "discSmall": "disc-small.webp",
+      "back": "back.webp",
+      "bookletBack": "booklet-back.webp",
+      "bookletScans": [],
+      "bookletHD": [
+        "booklet-hd/01.webp",
+        "booklet-hd/02.webp",
+        "booklet-hd/03.webp",
+        "booklet-hd/04.webp",
+        "booklet-hd/05.webp",
+        "booklet-hd/06.webp",
+        "booklet-hd/07.webp",
+        "booklet-hd/08.webp"
+      ],
+      "bookletPageCount": 8,
+      "bookletFit": "contain",
+      "bookletPartial": true,
+      "color": "#14151b",
+      "accent": "#c3b8a1",
+      "motif": "rings",
+      "spotify": "3Fv4TJQ9iQ0DCLHv02122Z",
+      "tracks": [
+        {
+          "title": "School",
+          "length": 334
+        },
+        {
+          "title": "Bloody Well Right",
+          "length": 271
+        },
+        {
+          "title": "Hide in Your Shell",
+          "length": 408
+        },
+        {
+          "title": "Asylum",
+          "length": 404
+        },
+        {
+          "title": "Dreamer",
+          "length": 212
+        },
+        {
+          "title": "Rudy",
+          "length": 440
+        },
+        {
+          "title": "If Everyone Was Listening",
+          "length": 245
+        },
+        {
+          "title": "Crime of the Century",
+          "length": 337
+        }
+      ],
+      "musicbrainz": {
+        "releaseGroup": "c3749af5-0d0c-3ed1-b1c0-8b4a8f6c3436",
+        "release": "ea2b692d-bdc0-42b1-9222-cbc13ea31239"
+      },
+      "sources": {
+        "artwork": "https://musicbrainz.org/release/ea2b692d-bdc0-42b1-9222-cbc13ea31239/cover-art",
+        "edition": "A&M Records US 2002, 069 493 346-2 (Technicolor Guadalajara)",
+        "bookletFormat": "Outer spread matched to original cover; interior spreads retain archive order.",
+        "bookletHDMethod": "Archived scans, conservative luminance sharpening and 4096px reading textures; no invented pages.",
+        "scanIds": {
+          "cover": "36665274371",
+          "back": "36665275399",
+          "disc": "36665280826",
+          "booklet": [
+            "36665276138",
+            "36665277185",
+            "36665278484",
+            "36665279387"
+          ],
+          "tray": "36665280145"
+        }
+      }
     }
   ]
 }
