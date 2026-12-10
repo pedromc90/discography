@@ -481,7 +481,10 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   // Spotify is the sole audio source. Its connection is independent of the booklet UI.
   const spotify = createSpotify(value => {
     if (!seated()) return;
+    const track = value?.track_window.current_track;
+    const index = track ? (selected().tracks ?? []).findIndex(t => t.title.toLocaleLowerCase() === track.name.toLocaleLowerCase()) : -1;
     scene?.setPlaying(Boolean(value && !value.paused));
+    scene?.setDisplay(index >= 0 ? index + 1 : null, Math.floor((value?.position ?? 0) / 1000));
   });
   const openSpotify = () => {
     setReaderOpen(false);
@@ -509,7 +512,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   const readerPages = createMemo(() => {
     const a = selected();
     if (a.id === 'rush-2112' && localScans().length) return localScans();
-    if (a.id === 'rush-2112') return [a.cover, ...(a.bookletScans ?? [])].filter((p): p is string => Boolean(p));
+    if (a.id === 'rush-2112') return [a.cover, ...(a.bookletScans ?? []), a.bookletBack].filter((p): p is string => Boolean(p));
     return [a.cover, ...(a.bookletScans ?? []), a.bookletBack].filter((p): p is string => Boolean(p));
   });
   const turnReader = (direction: number) => {

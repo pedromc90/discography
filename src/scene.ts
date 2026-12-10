@@ -1887,14 +1887,14 @@ function makeCase(shared: SharedResources, album: Album, seed: number, renderer:
   const bookletTuck = { value: 1 }, sheetTuck = { value: 0 }, bookletFlatten = { value: 0 };
   const prints = { cover: print(THREE.FrontSide), bookletBack: print(THREE.FrontSide), insert: withSoftShadows(print(THREE.DoubleSide)) };
   const blank = Object.assign(document.createElement('canvas'), { width: 2, height: 2 });
-  const pageCount = Math.max(4, album.bookletPageCount ?? ((album.bookletScans?.length ?? 1) + 1) * 2);
+  const pageCount = Math.max(album.bookletPartial ? 2 : 4, album.bookletPageCount ?? ((album.bookletScans?.length ?? 1) + 1) * 2);
   const sheetGap = C.bookletSheetGap;
   const stackLoft = { value: 1 };
   const bookletSources: PageSource[] = Array.from({ length: pageCount }, () => blank);
   // Until the artwork comes, the album's colour stands in for the cover and the disc's print
   // (setAlbums); the generated art (makeFallbackArt) is drawn only if none comes.
   bookletSources[0] = makeColourCanvas(album.color || '#3b3a36');
-  bookletSources[pageCount - 1] = makeBookletBackCanvas(album);
+  bookletSources[pageCount - 1] = album.bookletPartial ? makeColourCanvas(album.color || '#3b3a36') : makeBookletBackCanvas(album);
   const bookletModel = new LeafThroughObject({ renderer, camera }, {
     pages: bookletSources, preload: pageCount, layout: 'spread', pageAspect: 1, loop: false,
     paper: { grain: shared.grain, wrinkles: C.bookletWrinkles, bulge: C.bookletBulge, sheetGap: sheetGap / C.bookletSize },
@@ -3488,6 +3488,7 @@ export class GalleryScene {
   // disc out.
   openBooklet(atOnce = false) {
     const item = this.cases[this.opened];
+    if (!atOnce && this.viewBusy()) return;
     if (!this.ready || !item || this.inBooklet || (this.listening >= 0 && (!this.seated || this.listening !== this.opened)) || (this.reading >= 0 && this.reading !== this.opened)) return;
     if (!atOnce && !this.fullyOpen(item)) return;
     this.inBooklet = true;
@@ -3621,8 +3622,8 @@ export class GalleryScene {
       const cover = item.prints.cover.map ?? item.bookletSources[0];
       const back = item.prints.bookletBack.map ?? item.bookletSources[item.bookletSources.length - 1];
       const pages: PageSource[] = [cover, ...insidePages];
-      // A transparent page is unprinted paper.
-      if (pages.length % 2 === 0) pages.push(Object.assign(document.createElement('canvas'), { width: 2, height: 2 }));
+      // Only complete archival booklets retain the original physical unprinted sides.
+      if (!this.albums[index].bookletPartial && pages.length % 2 === 0) pages.push(Object.assign(document.createElement('canvas'), { width: 2, height: 2 }));
       pages.push(back);
       // Keep the physical stack; only replace the blank interior artwork. The spread geometry
       // remains the same during extraction. Single-page layout is applied once it lands on phones.
@@ -3769,7 +3770,7 @@ export class GalleryScene {
   // The disc on the player under the pointer, once it has landed (not where a button is).
   private pickSeatedDisc() {
     const item = this.cases[this.listening];
-    if (!this.seated || !item) return false;
+    if (!this.seated || !item || this.reading >= 0) return false;
     this.raycaster.setFromCamera(this.pointer, this.camera);
     return this.raycaster.intersectObject(item.disc.pick, false).length > 0;
   }
@@ -3781,7 +3782,7 @@ export class GalleryScene {
 
   // The player's button under the pointer, once the disc has landed.
   private pickButton(): PlayerButton | null {
-    if (!this.seated) return null;
+    if (!this.seated || this.reading >= 0) return null;
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hit = this.raycaster.intersectObjects(this.player.buttons.map((button) => button.cap), false)[0];
     return this.player.buttons.find((button) => button.cap === hit?.object)?.kind ?? null;
@@ -4531,7 +4532,7 @@ export class GalleryScene {
     const t = this.listen;
     const pan = viewPan(t);
     // Clear the player before the paper enters its path; reverse the order on closing.
-    const readerPan = ease.power3InOut(clamp(this.read / 0.23, 0, 1));
+    const readerPan = this.listening >= 0 ? ease.power3InOut(clamp(this.read / 0.20, 0, 1)) : 0;
     const start = bookletPanStart(this.lidAngle, this.bookletSide);
     const bookletAway = viewPan(this.read - start + C.viewPanFrom);
     const away = Math.max(pan, bookletAway);
@@ -4554,7 +4555,7 @@ export class GalleryScene {
     player.position.set(this.playerRest.x, this.playerRest.y - (1 - pan + readerPan) * C.insertPan - ease.power3In(this.leave) * C.leaveDrop, this.playerRest.z);
     // With the disc landed, the player leans toward the cursor like the open case, only less; it
     // eases back as the disc leaves or the pointer goes.
-    const lean = this.seated && this.pointerInside && !this.reducedMotion ? 1 : 0;
+    const lean = this.seated && this.reading < 0 && this.pointerInside && !this.reducedMotion ? 1 : 0;
     this.playerLean += (lean - this.playerLean) * Math.min(1, dt * 10);
     if (Math.abs(lean - this.playerLean) < 0.001) this.playerLean = lean;
     else this.forceFrames = Math.max(this.forceFrames, 2);

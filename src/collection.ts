@@ -57,6 +57,8 @@ export interface AlbumConfig {
   bookletFit?: 'cover' | 'contain';
   // Printed sides, including covers, known without downloading/decoding the interior scans.
   bookletPageCount?: number;
+  // Incomplete original scans: do not create artificial empty sides.
+  bookletPartial?: boolean;
   tracks?: Track[];
   // The album on Apple Music (an iTunes collection ID), for previews and the store link.
   appleMusic?: number;

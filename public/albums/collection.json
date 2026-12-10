@@ -17,7 +17,7 @@
       "color": "#171b29",
       "accent": "#c33540",
       "motif": "rings",
-      "bookletPageCount": 4,
+      "bookletPageCount": 2,
       "bookletFit": "contain",
       "spotify": "6084R9tVaGpB9yefy7ObuQ",
       "tracks": [
@@ -53,7 +53,7 @@
       "sources": {
         "official": "https://www.rush.com/albums/2112/",
         "artwork": "https://cygnus-x1.net/links/rush/imagedb-2112.php",
-        "bookletFormat": "Partial booklet: original front cover and one interior scan from Cygnus-X1; unprinted remaining sides. Edition of the interior scan not independently confirmed. Original case back is kept separate. No fabricated interior text.",
+        "bookletFormat": "Partial booklet: two available images, the original front cover and one interior scan from Cygnus-X1 displayed as the reverse of the single virtual sheet. No blank or fabricated pages. Interior pressing unconfirmed.",
         "booklet": "https://musicbrainz.org/release/f5c98d12-ab79-4f62-8592-115a2b70f58d/cover-art",
         "interior": "https://cygnus-x1.net/links/rush/images/albums/2112-1-s.jpg"
       },
@@ -61,10 +61,9 @@
       "disc": "disc.webp",
       "discSmall": "disc-small.webp",
       "back": "back.webp",
-      "bookletBack": "booklet-back.webp",
-      "bookletScans": [
-        "booklet/02.webp"
-      ]
+      "bookletBack": "booklet/02.webp",
+      "bookletScans": [],
+      "bookletPartial": true
     },
     {
       "id": "its-blitz",
