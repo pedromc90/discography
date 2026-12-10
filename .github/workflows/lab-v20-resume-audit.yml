@@ -1,0 +1,71 @@
+name: Lab v20 - Resume source audit without redownloading
+on:
+  push:
+    branches: [lab/shelf-v20-misplaced-childhood]
+    paths: ['.github/workflows/lab-v20-resume-audit.yml']
+concurrency:
+  group: lab-v20-misplaced-childhood-source-audit
+  cancel-in-progress: false
+permissions:
+  actions: read
+  contents: read
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48585215577
+          name: misplaced-childhood-source-audit
+          path: scans
+      - name: Verify recovered originals and preserve inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mv scans/35576961043.jpg scans/35576961043.pdf
+          test "$(file --mime-type -b scans/35576961043.pdf)" = application/pdf
+          test "$(find scans -maxdepth 1 -name '*.jpg' | wc -l)" -eq 15
+          for f in scans/*.jpg; do
+            test "$(file --mime-type -b "$f")" = image/jpeg
+            file "$f"
+          done
+          sha256sum scans/*.jpg scans/*.pdf > scans/SHA256SUMS.txt
+          sha256sum -c scans/SHA256SUMS.txt
+          jq -e '.images | length == 16' scans/manifest.json
+      - name: Generate lightweight review contact sheets
+        run: |
+          python -m pip install --quiet Pillow
+          mkdir -p review
+          python - <<'PY'
+          from PIL import Image, ImageDraw, ImageOps
+          from pathlib import Path
+          import json
+          manifest=json.loads(Path('scans/manifest.json').read_text())
+          entries=[x for x in manifest['images'] if Path('scans',str(x['id'])+'.jpg').exists()]
+          for start in range(0,len(entries),4):
+              batch=entries[start:start+4]
+              sheet=Image.new('RGB',(1400,440*len(batch)), '#dedede')
+              draw=ImageDraw.Draw(sheet)
+              for n,e in enumerate(batch):
+                  im=ImageOps.exif_transpose(Image.open(Path('scans',str(e['id'])+'.jpg')))
+                  original_size=im.size
+                  im.thumbnail((1360,400))
+                  y=440*n
+                  sheet.paste(im,((1400-im.width)//2,y+28))
+                  draw.text((15,y+6),f"{e['id']} | {', '.join(e['types'])} | {original_size}",fill='black')
+              sheet.save(f'review/contact-{start//4+1}.jpg',quality=85)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: misplaced-childhood-verified-originals
+          path: scans/
+          compression-level: 0
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: misplaced-childhood-visual-review
+          path: review/
+          compression-level: 0
+          retention-days: 30
