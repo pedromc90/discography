@@ -1,0 +1,106 @@
+{
+  "release": "c1c5b794-e525-4005-9dc2-6178803630ce",
+  "sourceArtifact": 16435022346,
+  "hashes": [
+    {
+      "id": "17312740288",
+      "types": [
+        "Front"
+      ],
+      "comment": "",
+      "width": 2815,
+      "height": 2815,
+      "bytes": 1038403,
+      "sha256": "ed84b0c7b3031365d562078cba4f1cd332f392dd74ea06b6496906456d9b76a5"
+    },
+    {
+      "id": "17312742349",
+      "types": [
+        "Medium"
+      ],
+      "comment": "",
+      "width": 2869,
+      "height": 2871,
+      "bytes": 442050,
+      "sha256": "b867a899ef5cf6b0fa7aa91383b57da524412bff616cd3eeff1cfd7b604466e0"
+    },
+    {
+      "id": "17312743521",
+      "types": [
+        "Matrix/Runout"
+      ],
+      "comment": "Matrix",
+      "width": 1083,
+      "height": 1082,
+      "bytes": 55801,
+      "sha256": "9d75906fe2899b5994dbc7d57e56bdcfa5f3183345601f4719be3645a49070e5"
+    },
+    {
+      "id": "17312744904",
+      "types": [
+        "Back",
+        "Spine"
+      ],
+      "comment": "",
+      "width": 3530,
+      "height": 2767,
+      "bytes": 1491913,
+      "sha256": "8b530c1051f99ea5b739f5dec41dd89a0970c1c12e9d296a0eb4aad786a47c9f"
+    },
+    {
+      "id": "17312746860",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Pages 8 and 1",
+      "width": 5721,
+      "height": 2820,
+      "bytes": 2177916,
+      "sha256": "042a65490c6830dec8a4d1e61fd4142dbd73eadb8f988ab75b6b3d23ca3156c1"
+    },
+    {
+      "id": "17312749358",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Pges 2 and 3",
+      "width": 5707,
+      "height": 2816,
+      "bytes": 2221746,
+      "sha256": "32feb5bfa9c0f1d841d7adc61d8b27291c969f0675cfbc801e42479054fe3cfd"
+    },
+    {
+      "id": "17312751859",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Pages 4 and 5",
+      "width": 5703,
+      "height": 2819,
+      "bytes": 2954224,
+      "sha256": "59ff2c0a204d1fcbd9a30283ece26397c30cd2ba8823c21eb07e5657fc2b5a17"
+    },
+    {
+      "id": "17312755204",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Pages 6 and 7",
+      "width": 5706,
+      "height": 2813,
+      "bytes": 2384243,
+      "sha256": "4a6665894754435db759be5de77799d1de2d2e0e1cc03eab11641382588b97bf"
+    }
+  ],
+  "edition": "EMI UK 1987 CDP 7 46237 2",
+  "order": "8/1 outer; 2/3,4/5,6/7 inner",
+  "tray": "No separate tray photo archived",
+  "spineCrop": [
+    3410,
+    0,
+    3527,
+    2767
+  ],
+  "status": "Visually approved: individual photographic spine, cover, disc, back and all eight booklet pages; runtime validation required.",
+  "reviewArtifact": 16435048505
+}

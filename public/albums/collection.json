@@ -405,6 +405,78 @@
         "candidateArtifact": 16426757278,
         "reviewArtifact": 16427495006
       }
+    },
+    {
+      "id": "script-for-a-jesters-tear",
+      "artist": "Marillion",
+      "title": "Script for a Jester's Tear",
+      "year": "1983",
+      "kind": "Studio album",
+      "cover": "cover.webp",
+      "coverSmall": "cover-small.webp",
+      "disc": "disc.webp",
+      "discSmall": "disc-small.webp",
+      "back": "back.webp",
+      "bookletBack": "booklet-back.webp",
+      "bookletScans": [],
+      "bookletHD": [
+        "booklet-hd/01.webp",
+        "booklet-hd/02.webp",
+        "booklet-hd/03.webp",
+        "booklet-hd/04.webp",
+        "booklet-hd/05.webp",
+        "booklet-hd/06.webp",
+        "booklet-hd/07.webp",
+        "booklet-hd/08.webp"
+      ],
+      "bookletPageCount": 8,
+      "bookletFit": "contain",
+      "bookletPartial": false,
+      "color": "#25201b",
+      "accent": "#ca472e",
+      "motif": "waves",
+      "spotify": "5mbtDQJwsioLCEGIT1cbOJ",
+      "tracks": [
+        {
+          "title": "Script for a Jester’s Tear",
+          "length": 520
+        },
+        {
+          "title": "He Knows You Know",
+          "length": 323
+        },
+        {
+          "title": "The Web",
+          "length": 528
+        },
+        {
+          "title": "Garden Party",
+          "length": 436
+        },
+        {
+          "title": "Chelsea Monday",
+          "length": 497
+        },
+        {
+          "title": "Forgotten Sons",
+          "length": 501
+        }
+      ],
+      "musicbrainz": {
+        "releaseGroup": "25f11061-2223-38c4-acf0-07536de51c09",
+        "release": "c1c5b794-e525-4005-9dc2-6178803630ce"
+      },
+      "sources": {
+        "official": "https://www.marillion.com/music/albums/script.htm",
+        "artwork": "https://musicbrainz.org/release/c1c5b794-e525-4005-9dc2-6178803630ce/cover-art",
+        "edition": "EMI UK 1987-02, CDP 7 46237 2",
+        "bookletFormat": "All eight printed pages visually verified, outer 8/1 and inner 2/3,4/5,6/7.",
+        "bookletHDMethod": "Original scans, Lanczos resize and conservative sharpening, 4096px textures.",
+        "tray": "No separate tray image archived for this pressing; existing renderer fallback, not fabricated artwork.",
+        "spotifyEdition": "1997 remaster; original six tracks in physical catalog",
+        "sourceArtifact": 16435022346,
+        "candidateArtifact": 16435048505
+      }
     }
   ]
 }
