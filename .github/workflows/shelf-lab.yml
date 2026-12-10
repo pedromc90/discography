@@ -1,7 +1,7 @@
 name: Photographic spine polish
 on:
   push:
-    branches: [lab/shelf-v18-polish]
+    branches: [lab/shelf-v18-final]
 permissions:
   contents: write
 jobs:
@@ -24,7 +24,7 @@ jobs:
           git add -f public/albums/rush-2112/spine.webp public/albums/permanent-waves/spine.webp public/albums/close-to-the-edge/spine.webp public/albums/spines-v18.json
           if ! git diff --cached --quiet; then
             git commit -m "Lab v18: three individually retouched photographic spines"
-            git push origin HEAD:lab/shelf-v18-polish
+            git push origin HEAD:lab/shelf-v18-final
           fi
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install chromium
@@ -41,5 +41,5 @@ jobs:
           git add -f public/shelf-motion/rush.webp public/shelf-motion/rush-front.webp public/shelf-motion/permanent-waves.webp public/shelf-motion/permanent-waves-front.webp public/shelf-motion/close-to-the-edge.webp public/shelf-motion/close-to-the-edge-front.webp
           if ! git diff --cached --quiet; then
             git commit -m "Lab v18: verified matching physical spine motion and regression tests"
-            git push origin HEAD:lab/shelf-v18-polish
+            git push origin HEAD:lab/shelf-v18-final
           fi
