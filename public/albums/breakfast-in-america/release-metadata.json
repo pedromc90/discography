@@ -1,0 +1,284 @@
+{
+  "status": "Official",
+  "asin": "B000068FWC",
+  "id": "bd4aac56-37f5-3d39-a650-bd040757e573",
+  "barcode": "606949334925",
+  "packaging": "Jewel Case",
+  "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+  "label-info": [
+    {
+      "label": {
+        "type-id": "a2426aab-2dd4-339c-b47d-b4923a241678",
+        "label-code": 485,
+        "id": "35515729-1f2c-4cc9-9390-9af2764bc56c",
+        "sort-name": "A&M Records",
+        "disambiguation": "",
+        "name": "A&M Records",
+        "type": "Production"
+      },
+      "catalog-number": "493 349-2"
+    }
+  ],
+  "quality": "normal",
+  "country": "XE",
+  "relations": [
+    {
+      "type-id": "4f2e710d-166c-480c-a293-2e2c8d658d87",
+      "source-credit": "",
+      "target-credit": "",
+      "begin": null,
+      "attributes": [],
+      "url": {
+        "id": "b99ebb4e-ec00-4f04-bec9-0bd3e311072d",
+        "resource": "https://www.amazon.com/gp/product/B000068FWC"
+      },
+      "direction": "forward",
+      "attribute-ids": {},
+      "type": "amazon asin",
+      "target-type": "url",
+      "ended": false,
+      "end": null,
+      "attribute-values": {}
+    },
+    {
+      "begin": null,
+      "attributes": [],
+      "url": {
+        "resource": "https://www.discogs.com/release/1112734",
+        "id": "576adb80-5397-4617-a141-df1f79b22ee3"
+      },
+      "type-id": "4a78823c-1c53-4176-a5f3-58026c76f2bc",
+      "source-credit": "",
+      "target-credit": "",
+      "ended": false,
+      "attribute-values": {},
+      "end": null,
+      "direction": "forward",
+      "attribute-ids": {},
+      "target-type": "url",
+      "type": "discogs"
+    },
+    {
+      "target-type": "url",
+      "type": "other databases",
+      "direction": "forward",
+      "attribute-ids": {},
+      "end": null,
+      "attribute-values": {},
+      "ended": false,
+      "target-credit": "",
+      "source-credit": "",
+      "type-id": "c74dee45-3c85-41e9-a804-92ab1c654446",
+      "url": {
+        "resource": "https://www.musik-sammler.de/media/24569/",
+        "id": "20b5778b-8407-4ad8-84e7-61f4bafa4eb0"
+      },
+      "attributes": [],
+      "begin": null
+    }
+  ],
+  "date": "2002",
+  "media": [
+    {
+      "format-id": "9712d52a-4509-3d4b-a1a2-67c88c643e31",
+      "id": "4a2c51d6-e80e-31b0-8292-fefaf482ba26",
+      "track-count": 10,
+      "title": "",
+      "format": "CD",
+      "track-offset": 0,
+      "position": 1,
+      "tracks": [
+        {
+          "length": 319733,
+          "id": "8d89a815-628f-33c9-b45a-4e3497ff8632",
+          "number": "1",
+          "recording": {
+            "length": 319000,
+            "video": false,
+            "first-release-date": "1979-03-16",
+            "title": "Gone Hollywood",
+            "disambiguation": "",
+            "id": "aa5b34d8-3216-4cd0-b174-5467dd48ff13"
+          },
+          "title": "Gone Hollywood",
+          "position": 1
+        },
+        {
+          "length": 251106,
+          "recording": {
+            "length": 250466,
+            "video": false,
+            "first-release-date": "1979-03-16",
+            "title": "The Logical Song",
+            "disambiguation": "",
+            "id": "97f82215-ff75-48e5-8d59-ac7145bfb3e3"
+          },
+          "number": "2",
+          "id": "fd2bfeb7-1cb9-392b-893a-3138e5fe1a51",
+          "position": 2,
+          "title": "The Logical Song"
+        },
+        {
+          "recording": {
+            "id": "c9960e00-5ff6-47f4-ba97-32ebcad935cb",
+            "disambiguation": "",
+            "title": "Goodbye Stranger",
+            "first-release-date": "1979-03-16",
+            "video": false,
+            "length": 350000
+          },
+          "number": "3",
+          "id": "c833bd1d-9493-3efc-90b3-c9dfba9d8400",
+          "position": 3,
+          "title": "Goodbye Stranger",
+          "length": 350560
+        },
+        {
+          "position": 4,
+          "title": "Breakfast in America",
+          "number": "4",
+          "recording": {
+            "title": "Breakfast in America",
+            "disambiguation": "",
+            "id": "da4b050d-a32a-4159-aee9-77e1fc7f3e13",
+            "length": 159373,
+            "video": false,
+            "first-release-date": "1979-03-16"
+          },
+          "id": "96ab7732-7971-3bd7-b5d4-199d6e0d4a97",
+          "length": 159373
+        },
+        {
+          "length": 227600,
+          "id": "1c72c56f-278e-33a1-bef1-4124b9fa57c4",
+          "number": "5",
+          "recording": {
+            "title": "Oh Darling",
+            "disambiguation": "",
+            "id": "6e3fdf23-5462-4701-9cf1-f5452fe91078",
+            "length": 229000,
+            "video": false,
+            "first-release-date": "1979-03-16"
+          },
+          "title": "Oh Darling",
+          "position": 5
+        },
+        {
+          "length": 310200,
+          "recording": {
+            "disambiguation": "",
+            "title": "Take the Long Way Home",
+            "id": "a1369840-e111-4ea7-9f2c-08e217c4645b",
+            "video": false,
+            "length": 308853,
+            "first-release-date": "1979-03-16"
+          },
+          "number": "6",
+          "id": "d9dda58d-649d-370f-81cf-d3982d206edd",
+          "position": 6,
+          "title": "Take the Long Way Home"
+        },
+        {
+          "length": 250093,
+          "id": "121d7398-a048-3864-acc5-a595d20499a8",
+          "number": "7",
+          "recording": {
+            "video": false,
+            "length": 250093,
+            "first-release-date": "1979-03-16",
+            "disambiguation": "",
+            "title": "Lord Is It Mine",
+            "id": "d6792417-a245-4115-8601-95ba488f4d54"
+          },
+          "title": "Lord Is It Mine",
+          "position": 7
+        },
+        {
+          "title": "Just Another Nervous Wreck",
+          "position": 8,
+          "id": "d825bee7-a1b9-3f92-ae30-369894cd92f5",
+          "number": "8",
+          "recording": {
+            "length": 265533,
+            "video": false,
+            "first-release-date": "1979-03-16",
+            "title": "Just Another Nervous Wreck",
+            "disambiguation": "",
+            "id": "a0e2acbd-a7be-48d8-b100-42d9a3cf02c2"
+          },
+          "length": 265533
+        },
+        {
+          "position": 9,
+          "title": "Casual Conversations",
+          "number": "9",
+          "recording": {
+            "disambiguation": "",
+            "title": "Casual Conversations",
+            "id": "3cb137de-ca2d-4256-b6a5-a0b1803f9f31",
+            "video": false,
+            "length": 178826,
+            "first-release-date": "1979-03-16"
+          },
+          "id": "8797d88d-f1ef-3873-8dcb-12ec0834064a",
+          "length": 178866
+        },
+        {
+          "title": "Child of Vision",
+          "position": 10,
+          "id": "70ff3d62-d68c-38aa-beb0-49f7e6eaca36",
+          "number": "10",
+          "recording": {
+            "video": false,
+            "length": 445773,
+            "first-release-date": "1979-03-16",
+            "disambiguation": "",
+            "title": "Child of Vision",
+            "id": "9cfa072c-93bd-4497-8774-619f4cc5952b"
+          },
+          "length": 445773
+        }
+      ]
+    }
+  ],
+  "disambiguation": "The Supertramp Remasters",
+  "title": "Breakfast in America",
+  "release-group": {
+    "primary-type": "Album",
+    "first-release-date": "1979-03-16",
+    "id": "d584f7e7-55b4-39a1-87e9-af3b86773132",
+    "disambiguation": "",
+    "title": "Breakfast in America",
+    "secondary-type-ids": [],
+    "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "secondary-types": []
+  },
+  "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+  "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+  },
+  "cover-art-archive": {
+    "front": true,
+    "darkened": false,
+    "back": true,
+    "artwork": true,
+    "count": 9
+  },
+  "release-events": [
+    {
+      "area": {
+        "type": null,
+        "name": "Europe",
+        "disambiguation": "",
+        "sort-name": "Europe",
+        "id": "89a675c2-3e37-3518-b83c-418bad59a85a",
+        "iso-3166-1-codes": [
+          "XE"
+        ],
+        "type-id": null
+      },
+      "date": "2002"
+    }
+  ]
+}

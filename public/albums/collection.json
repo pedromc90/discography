@@ -477,6 +477,93 @@
         "sourceArtifact": 16435022346,
         "candidateArtifact": 16435048505
       }
+    },
+    {
+      "id": "breakfast-in-america",
+      "artist": "Supertramp",
+      "title": "Breakfast in America",
+      "year": "1979",
+      "kind": "Studio album",
+      "cover": "cover.webp",
+      "coverSmall": "cover-small.webp",
+      "disc": "disc.webp",
+      "discSmall": "disc-small.webp",
+      "back": "back.webp",
+      "bookletBack": "booklet-back.webp",
+      "bookletScans": [],
+      "bookletHD": [
+        "booklet-hd/01.webp",
+        "booklet-hd/02.webp",
+        "booklet-hd/03.webp",
+        "booklet-hd/04.webp",
+        "booklet-hd/05.webp",
+        "booklet-hd/06.webp",
+        "booklet-hd/07.webp",
+        "booklet-hd/08.webp"
+      ],
+      "bookletPageCount": 8,
+      "bookletFit": "contain",
+      "bookletPartial": false,
+      "color": "#f0e3a6",
+      "accent": "#24999c",
+      "motif": "waves",
+      "spotify": "7i75GRwJbhDDiLi2uQHTtZ",
+      "tracks": [
+        {
+          "title": "Gone Hollywood",
+          "length": 320
+        },
+        {
+          "title": "The Logical Song",
+          "length": 251
+        },
+        {
+          "title": "Goodbye Stranger",
+          "length": 351
+        },
+        {
+          "title": "Breakfast in America",
+          "length": 159
+        },
+        {
+          "title": "Oh Darling",
+          "length": 228
+        },
+        {
+          "title": "Take the Long Way Home",
+          "length": 310
+        },
+        {
+          "title": "Lord Is It Mine",
+          "length": 250
+        },
+        {
+          "title": "Just Another Nervous Wreck",
+          "length": 266
+        },
+        {
+          "title": "Casual Conversations",
+          "length": 179
+        },
+        {
+          "title": "Child of Vision",
+          "length": 446
+        }
+      ],
+      "musicbrainz": {
+        "releaseGroup": "d584f7e7-55b4-39a1-87e9-af3b86773132",
+        "release": "bd4aac56-37f5-3d39-a650-bd040757e573"
+      },
+      "sources": {
+        "artwork": "https://musicbrainz.org/release/bd4aac56-37f5-3d39-a650-bd040757e573/cover-art",
+        "edition": "A&M Europe 2002, 493 349-2",
+        "bookletFormat": "All eight printed pages visually verified, outer 8/1 and inner 2/3,4/5,6/7.",
+        "bookletHDMethod": "Original scans, Lanczos resize and conservative sharpening, 4096px textures.",
+        "tray": "Original tray scan 16647450398 retained as tray.webp; renderer support not assumed.",
+        "spotifyEdition": "Spotify album with original ten tracks; mastering not assumed identical to physical pressing.",
+        "sourceArtifact": 16440981781,
+        "candidateArtifact": 16440002411
+      }
     }
   ]
 }

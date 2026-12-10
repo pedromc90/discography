@@ -1,0 +1,117 @@
+{
+  "release": "bd4aac56-37f5-3d39-a650-bd040757e573",
+  "sourceArtifact": 16440981781,
+  "hashes": [
+    {
+      "id": "16647439328",
+      "types": [
+        "Front"
+      ],
+      "comment": "",
+      "width": 2800,
+      "height": 2800,
+      "bytes": 2175198,
+      "sha256": "a53193089b3ee39c4ed86ced81de91bc5891e942a80d46ad93623d30caebbf43"
+    },
+    {
+      "id": "16647474502",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Booklet, pages 8 and 1",
+      "width": 5697,
+      "height": 2809,
+      "bytes": 3747458,
+      "sha256": "e96d9d24d59dc843b83bbaf022b8917706fdeb20abcc17200014138b157476ef"
+    },
+    {
+      "id": "16647478440",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Booklet, pages 2 and 3",
+      "width": 5698,
+      "height": 2819,
+      "bytes": 2687662,
+      "sha256": "c0692777c66f1291c05ab9e29b4c1bf08e29b29bdb2e62e1e19d1eb6220fe5ae"
+    },
+    {
+      "id": "16647481473",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Booklet, pages 4 and 5",
+      "width": 5692,
+      "height": 2816,
+      "bytes": 2692823,
+      "sha256": "4e1935c4308f60a9aa9a30bb014c47a52a5fc1113b7c18acdc4117e6bf72d058"
+    },
+    {
+      "id": "16647484512",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Booklet, pages 6 and 7",
+      "width": 5693,
+      "height": 2812,
+      "bytes": 2865271,
+      "sha256": "4bca0cd39f73dc21fbf14acbaa8e467af366a809c956833f916a3a96a9bbe15b"
+    },
+    {
+      "id": "16647452818",
+      "types": [
+        "Back",
+        "Spine"
+      ],
+      "comment": "",
+      "width": 3546,
+      "height": 2768,
+      "bytes": 1902454,
+      "sha256": "ab36ad225c16331129e72147324c50d0458e9b25f4538df2cd505694163231a4"
+    },
+    {
+      "id": "16647450398",
+      "types": [
+        "Tray"
+      ],
+      "comment": "",
+      "width": 3548,
+      "height": 2768,
+      "bytes": 1660853,
+      "sha256": "f6b16c9c86dfb73fbb9114ed63fea5962520163645a0e50ed45575f920aacca0"
+    },
+    {
+      "id": "16647448797",
+      "types": [
+        "Medium"
+      ],
+      "comment": "",
+      "width": 2878,
+      "height": 2877,
+      "bytes": 385738,
+      "sha256": "6b9ea1b1786e9fec36ff595e4c2f2c7ffc41ce61a6b7210e2c974209dff95e96"
+    },
+    {
+      "id": "16647449852",
+      "types": [
+        "Medium"
+      ],
+      "comment": "Matrix",
+      "width": 1101,
+      "height": 1102,
+      "bytes": 98585,
+      "sha256": "8c9306691f6778a93679ceb822641d955c114c49b53c255115bed7bb469b7419"
+    }
+  ],
+  "edition": "A&M Europe 2002 493 349-2",
+  "order": "8/1 outer; 2/3,4/5,6/7 inner",
+  "tray": "Original tray scan 16647450398 retained",
+  "spineCrop": [
+    3405,
+    0,
+    3546,
+    2768
+  ],
+  "status": "Visually approved: individual photographic spine, cover, disc, back and all eight booklet pages; runtime validation required.",
+  "reviewArtifact": 16440002411
+}
