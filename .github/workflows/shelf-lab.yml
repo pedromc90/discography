@@ -1,51 +1,53 @@
-name: Crime of the Century physical CD
+name: Crime of the Century targeted validation
 on:
   push:
-    branches: [lab/shelf-v19]
+    branches: [lab/shelf-v19-final]
 concurrency:
-  group: lab-v19
+  group: lab-v19-final
   cancel-in-progress: true
 permissions:
   contents: write
 jobs:
-  import-and-test:
+  validate-new-album:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Import the original edition and polish its own spine
-        run: node scripts/import-crime-of-the-century.mjs
-      - name: Save the new album assets for individual visual review
+      - name: Verify previously approved album assets have not changed
         run: |
-          git config user.name "discoteca-lab[bot]"
-          git config user.email "discoteca-lab[bot]@users.noreply.github.com"
-          git add -f public/albums/crime-of-the-century
-          git add public/albums/collection.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Lab v19: original Crime of the Century physical CD assets"
-            git push origin HEAD:lab/shelf-v19
-          fi
-      - name: Prepare original booklet textures before testing
+          git diff --exit-code ed7bcc8467d77f3a7120f179f0d36789e9d4c1ef HEAD -- public/albums/rush-2112 public/albums/permanent-waves public/albums/close-to-the-edge public/shelf-motion src
+      - name: Compile and prepare runtime textures
         run: npm run build
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install chromium
-      - name: Bake only the new case and test all four albums
+      - name: Generate only the new CD animation
         run: |
           npm run dev > /tmp/discoteca-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
           node scripts/bake-shelf-cases.mjs
-          node scripts/check-shelf-lab.mjs
-          node scripts/check-booklet-clarity.mjs
-          node scripts/check-crime-booklet.mjs
-      - name: Commit only verified new motion assets
+      - name: Validate the new CD and previously failing neighbor in clean browser sessions
         run: |
+          npm run dev > /tmp/discoteca-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          NEW_ALBUM_ID=crime-of-the-century node scripts/check-album-addition.mjs
+      - name: Verify eight-page physical Retina booklet
+        run: |
+          npm run dev > /tmp/discoteca-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          node scripts/check-crime-booklet.mjs
+      - name: Save verified animation without changing any existing CD
+        run: |
+          git config user.name "discoteca-lab[bot]"
+          git config user.email "discoteca-lab[bot]@users.noreply.github.com"
           git add -f public/shelf-motion/crime-of-the-century.webp public/shelf-motion/crime-of-the-century-front.webp
           if ! git diff --cached --quiet; then
-            git commit -m "Lab v19: verified Crime of the Century motion and four-album regression"
-            git push origin HEAD:lab/shelf-v19
+            git commit -m "Lab v19: verified new Supertramp CD with targeted regression checks"
+            git push origin HEAD:lab/shelf-v19-final
           fi
