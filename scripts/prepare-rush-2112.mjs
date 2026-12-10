@@ -2,7 +2,7 @@
 // The four source scans were inspected; a failed download uses clearly labelled reconstruction.
 // No full song lyrics are copied. Original album art belongs to its respective rights holders.
 import sharp from 'sharp';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 const dir='public/albums/rush-2112';
 await mkdir(dir+'/booklet',{recursive:true});
 const root='https://cygnus-x1.net/links/rush/images/albums/';
@@ -38,15 +38,3 @@ await Promise.all([texture(cover,'cover.webp'),texture(cover,'cover-small.webp',
 // Do not fabricate the 1997 booklet. Unknown pages are deliberately labelled as missing.
 const missing=page('Scan unavailable',['1997 CD booklet','Original page not verified.']);
 for(let i=0;i<3;i++){const [left,right]=await Promise.all([square(missing),square(missing)]);await sharp({create:{width:1800,height:900,channels:3,background:'#101116'}}).composite([{input:left,left:0,top:0},{input:right,left:900,top:0}]).webp({quality:92}).toFile(dir+'/booklet/0'+(i+2)+'.webp');}
-// Resolve real Apple track IDs rather than guessing; when unavailable the Spotify link still works.
-try{
- const res=await fetch('https://itunes.apple.com/lookup?id=1445876680&entity=song&country=us',{signal:AbortSignal.timeout(10000)});
- if(!res.ok)throw Error('HTTP '+res.status);
- const json=await res.json();
- const tracks=json.results.filter(x=>x.wrapperType==='track'&&x.kind==='song'&&x.collectionId===1445876680).sort((a,b)=>a.trackNumber-b.trackNumber);
- if(tracks.length!==6)throw Error('unexpected track count');
- const path='public/albums/collection.json', data=JSON.parse(await readFile(path,'utf8')), album=data.albums.find(a=>a.id==='rush-2112');
- album.tracks.forEach((t,i)=>{if(tracks[i].previewUrl)t.apple=tracks[i].trackId; if(tracks[i].trackTimeMillis)t.length=Math.round(tracks[i].trackTimeMillis/1000);});
- await writeFile(path,JSON.stringify(data,null,2)+'\n');
- console.log('2112 Apple previews: '+tracks.filter(x=>x.previewUrl).length);
-}catch(e){console.warn('2112 Apple preview lookup unavailable: '+e.message);}

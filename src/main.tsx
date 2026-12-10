@@ -350,25 +350,6 @@ function applyTheme(theme: Theme, title: string) {
   document.title = title;
 }
 
-// 30-second previews from Apple Music: one lookup per album gives every track's preview URL, keyed
-// by the Apple track IDs that scripts/fetch-tracks.mjs stored. Preview URLs aren't kept in collection.json
-// since Apple may change them. Each album is fetched once a visit.
-const previews = new Map<string, Promise<Map<number, string>>>();
-
-function loadPreviews(collection: number, country = 'us') {
-  const key = `${country}:${collection}`;
-  let loading = previews.get(key);
-  if (!loading) {
-    loading = fetch(`https://itunes.apple.com/lookup?id=${collection}&entity=song&limit=200&country=${encodeURIComponent(country)}`)
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`${response.status}`))))
-      .then(({ results }: { results: { wrapperType: string; trackId?: number; previewUrl?: string }[] }) =>
-        new Map(results.filter((result) => result.trackId && result.previewUrl).map((result) => [result.trackId!, result.previewUrl!])));
-    loading.catch(() => previews.delete(key));
-    previews.set(key, loading);
-  }
-  return loading;
-}
-
 // The bubble's label over each of the player's buttons, and the button's accessible name.
 const BUTTON_LABELS: Record<PlayerButton, string> = { previous: 'Prev', play: 'Play', pause: 'Pause', next: 'Next' };
 const BUTTON_NAMES: Record<PlayerButton, string> = { previous: 'Previous track', play: 'Play', pause: 'Pause', next: 'Next track' };
@@ -381,373 +362,6 @@ const playerIcon = (kind: PlayerButton) => ({
   pause: <><rect x="-.925" y="-1.15" width=".65" height="2.3" rx=".12" /><rect x=".275" y="-1.15" width=".65" height="2.3" rx=".12" /></>,
   next: <><path d="M-1.2-1.1.55 0-1.2 1.1z" /><rect x=".675" y="-1.15" width=".55" height="2.3" rx=".12" /></>,
 })[kind];
-
-type PreviewState = 'stopped' | 'loading' | 'playing' | 'paused';
-
-// What the page can do with the previews: from the keyboard, the transport row and the player's
-// buttons; whether the transport row can play anything, and the current track (-1 while stopped),
-// which phones show under it.
-interface Previews {
-  current: Accessor<number>;
-  failed: Accessor<boolean>;
-  playable: Accessor<boolean>;
-  toggle(): void;
-  button(button: PlayerButton): void;
-  importAudio(files: File[]): void;
-  localAudio: Accessor<boolean>;
-  playing: Accessor<boolean>;
-  previewEnded: Accessor<boolean>;
-  stop(): void;
-}
-
-// The player view's 30-second previews. The player's buttons (and the transport row, which presses
-// them) play, pause and skip; the next track follows when one ends. Tracks Apple has no preview for
-// are skipped. Playing and pausing spin and stop the disc (onPlaying); the display follows the
-// track and time (onDisplay). Leaving the player stops the music.
-function createPreviews(options: {
-  album: () => Album; shown: () => boolean;
-  onPlaying: (playing: boolean) => void; onDisplay: (track: number | null, seconds: number) => void;
-}): Previews {
-  // Web Audio: a preview is fetched and decoded asynchronously into a buffer, and starts as
-  // a buffer source; the next track's is decoded ahead while one plays, so a
-  // change starts at once, within the press. Audio elements were tried first, two in turn, one
-  // primed with the next track: on iPhones (an iPhone 15 Pro, iOS 27) starting the primed element
-  // blocked the page for 0.8 s when the old one had been paused first, a few milliseconds the
-  // other way round, and setting an element up for the following track cost 0.1 to 0.2 s each
-  // time; the disc's spin froze with both. The context is made and resumed on a press, a user
-  // gesture, as browsers require; once it runs, the next track can follow on its own.
-  let context: AudioContext | null = null;
-  let resumePending: Promise<void> | null = null;
-  const unlock = () => {
-    if (!context) {
-      // Web Audio defaults to an ambient iOS session, which Silent Mode mutes. These previews
-      // are user-started music, so use the playback session when the browser exposes it.
-      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-      if (session) {
-        try { session.type = 'playback'; }
-        catch (error) { diag.log(`audio session: ${(error as Error)?.name ?? error}`); }
-      }
-      context = new AudioContext();
-      const made = context;
-      // If the OS actually suspends audio (e.g. an interruption), reflect that in the player.
-      made.addEventListener('statechange', () => { diag.log(`audio context ${made.state}`); if (made.state !== 'running') pause(); });
-    }
-    if (context.state !== 'running' && !resumePending) {
-      resumePending = context.resume().catch((error: unknown) => {
-        diag.log(`audio context resume failed: ${(error as Error)?.name ?? error}`);
-      }).finally(() => { resumePending = null; });
-    }
-    return context;
-  };
-  const [current, setCurrent] = createSignal(-1);
-  const [state, setState] = createSignal<PreviewState>('stopped');
-  const [seconds, setSeconds] = createSignal(0);
-  const [failed, setFailed] = createSignal(false);
-  const [previewEnded, setPreviewEnded] = createSignal(false);
-  const tracks = () => options.album().tracks ?? [];
-  const [localAlbum, setLocalAlbum] = createSignal('');
-  const [localFiles, setLocalFiles] = createSignal<File[]>([]);
-  const localAudio = () => localAlbum() === options.album().id && localFiles().length > 0;
-  const hasTrack = (index: number) => localAudio() ? Boolean(localFiles()[index]) : Boolean(tracks()[index]?.apple && options.album().appleMusic);
-  let request = 0;
-  let lastSelectionAt = -Infinity;
-  let announcedPlaying = false;
-  const announcePlaying = (playing: boolean) => {
-    if (announcedPlaying === playing) return;
-    announcedPlaying = playing;
-    options.onPlaying(playing);
-  };
-  // Keep decoded previews for the selected track and its playable neighbours. On navigation,
-  // cancel in-flight work for every other track (including the old prefetch), and discard late
-  // decodes rather than processing every track the user passed through.
-  const buffers = new Map<number, AudioBuffer>();
-  const decoding = new Map<number, { promise: Promise<AudioBuffer | null>; abort: AbortController }>();
-  let prefetchTimer = 0;
-  const trim = (index: number) => {
-    const keep = new Set(localAudio() ? [index] : [index, previousTrack(index), nextTrack(index)]);
-    for (const key of buffers.keys()) if (!keep.has(key)) buffers.delete(key);
-    for (const [key, task] of decoding) if (key !== index) {
-      task.abort.abort();
-      decoding.delete(key);
-    }
-  };
-  const cancelDecoding = () => {
-    window.clearTimeout(prefetchTimer);
-    for (const task of decoding.values()) task.abort.abort();
-    decoding.clear();
-  };
-  function decode(index: number): Promise<AudioBuffer | null> {
-    const ready = buffers.get(index);
-    if (ready) return Promise.resolve(ready);
-    const pending = decoding.get(index);
-    if (pending) return pending.promise;
-    const album = options.album();
-    const apple = tracks()[index]?.apple;
-    const collection = album.appleMusic;
-    const file = localAudio() ? localFiles()[index] : undefined;
-    if (!file && (!apple || !collection)) return Promise.resolve(null);
-    const abort = new AbortController();
-    const task = { abort, promise: Promise.resolve<AudioBuffer | null>(null) };
-    task.promise = (async () => {
-      const at = performance.now();
-      let data: ArrayBuffer;
-      if (file) data = await file.arrayBuffer();
-      else {
-        const urls = await loadPreviews(collection!, album.appleMusicCountry).catch(() => null);
-        if (abort.signal.aborted) return null;
-        const url = urls?.get(apple!);
-        if (!url) return null;
-        const response = await fetch(url, { signal: abort.signal });
-        if (!response.ok) return null;
-        data = await response.arrayBuffer();
-      }
-      if (abort.signal.aborted) return null;
-      // Give the press frame a chance to paint before allocating the decoded buffer.
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      if (abort.signal.aborted) return null;
-      const buffer = await (context ?? unlock()).decodeAudioData(data);
-      if (abort.signal.aborted || decoding.get(index) !== task) return null;
-      buffers.set(index, buffer);
-      diag.log(`decoded ${index} in ${(performance.now() - at).toFixed(0)} ms`);
-      return buffer;
-    })().catch(() => null).finally(() => {
-      if (decoding.get(index) === task) decoding.delete(index);
-    });
-    decoding.set(index, task);
-    return task.promise;
-  }
-  const prefetch = (index: number, selected: number, expected: PreviewState) => {
-    window.clearTimeout(prefetchTimer);
-    if (index < 0 || localAudio()) return;
-    prefetchTimer = window.setTimeout(() => {
-      if (current() === selected && state() === expected) void decode(index);
-    }, 200);
-  };
-
-  // The source playing now, when it started on the context's clock and from where in the track;
-  // paused, `offset` is where it stopped.
-  let source: AudioBufferSourceNode | null = null;
-  let startedAt = 0;
-  let offset = 0;
-  let clock = 0;
-  const position = () => (source && context ? offset + context.currentTime - startedAt : offset);
-  const stopSource = () => {
-    window.clearInterval(clock);
-    if (!source) return;
-    const node = source;
-    source = null;
-    node.onended = null;
-    node.stop();
-    node.disconnect();
-  };
-  // The display follows the track's seconds.
-  const tick = () => {
-    const now = Math.floor(position());
-    if (now === seconds()) return;
-    setSeconds(now);
-    options.onDisplay(current() + 1, now);
-  };
-  const start = (index: number, buffer: AudioBuffer, from: number) => {
-    stopSource();
-    const ctx = context!;
-    const node = ctx.createBufferSource();
-    node.buffer = buffer;
-    node.connect(ctx.destination);
-    node.onended = () => {
-      if (node !== source) return;
-      source = null;
-      node.disconnect();
-      window.clearInterval(clock);
-      if (!localAudio()) {
-        offset = 0;
-        setSeconds(0);
-        setState('paused');
-        announcePlaying(false);
-        options.onDisplay(index + 1, 0);
-        setPreviewEnded(true);
-        return;
-      }
-      const next = nextTrack(index);
-      if (next >= 0) void play(next, true, false);
-      else stop();
-    };
-    node.start(0, from);
-    source = node;
-    startedAt = ctx.currentTime;
-    offset = from;
-    setState('playing');
-    announcePlaying(true);
-    clock = window.setInterval(tick, 250);
-    tick();
-    diag.log(`started ${index} at ${from.toFixed(1)} s`);
-    trim(index);
-    prefetch(nextTrack(index), index, 'playing');
-  };
-  const pause = () => {
-    if (state() !== 'playing' && state() !== 'loading') return;
-    offset = position();
-    stopSource();
-    setState('paused');
-    announcePlaying(false);
-  };
-
-  function stop() {
-    setPreviewEnded(false);
-    request++;
-    lastSelectionAt = -Infinity;
-    stopSource();
-    cancelDecoding();
-    buffers.clear();
-    offset = 0;
-    setCurrent(-1);
-    setState('stopped');
-    setSeconds(0);
-    announcePlaying(false);
-    options.onDisplay(null, 0);
-  }
-
-  // Plays track `index`, or with autoplay false only cues it: the track is chosen and shown, paused
-  // at its start, as a CD player skips while paused. On the current track, Play pauses it or goes
-  // on from where it paused. A track decoded ahead starts at once, within the press; otherwise it
-  // is fetched and decoded first (loading). `pressed` is false when a track follows on its own.
-  async function play(index: number, autoplay = true, pressed = true) {
-    if (!hasTrack(index)) return;
-    setPreviewEnded(false);
-    diag.log(`play(${index}) autoplay=${autoplay} ready=${buffers.has(index)} state=${state()}`);
-    const same = index === current() && state() !== 'stopped';
-    if (autoplay && same && state() === 'playing') return pause();
-    if (autoplay && same && state() === 'loading') return;
-    const now = performance.now();
-    const rapidSelection = pressed && !same && now - lastSelectionAt < 500;
-    if (pressed && !same) lastSelectionAt = now;
-    const ticket = ++request;
-    stopSource();
-    window.clearTimeout(prefetchTimer);
-    if (!same) {
-      offset = 0;
-      setCurrent(index);
-      setSeconds(0);
-      options.onDisplay(index + 1, 0);
-    }
-    trim(index);
-    setState(autoplay ? 'loading' : 'paused');
-    if (!autoplay) {
-      announcePlaying(false);
-      prefetch(index, index, 'paused');
-      return;
-    }
-    if (rapidSelection && !buffers.has(index)) {
-      // A decoder already handed data to Safari cannot be cancelled. During a burst of skips,
-      // wait for the selection to settle before fetching and decoding another uncached preview.
-      // The ticket keeps only the last selection; cached tracks still switch immediately.
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 320));
-      if (ticket !== request || state() !== 'loading') return;
-    }
-    const buffer = await decode(index);
-    if (ticket !== request) return;
-    if (!buffer) {
-      setFailed(true);
-      stop();
-      return;
-    }
-    setFailed(false);
-    // Paused meanwhile (the tab hidden, say): it stays cued.
-    if (state() !== 'loading') return;
-    const ctx = unlock();
-    const running = () => ctx.state === 'running';
-    if (!running()) {
-      await resumePending;
-      if (ticket !== request || state() !== 'loading') return;
-      if (!running()) {
-        pause();
-        return;
-      }
-    }
-    start(index, buffer, offset);
-  }
-  // Back to the start of the current track, going on if it was playing.
-  const restart = () => {
-    const index = current();
-    const buffer = buffers.get(index);
-    offset = 0;
-    if (state() === 'playing' && buffer) start(index, buffer, 0);
-    setSeconds(0);
-    options.onDisplay(index + 1, 0);
-  };
-
-  // Do not pause on tab changes: listeners may read the artist's lyrics in another tab.
-  // The browser or OS may still suspend the AudioContext independently.
-
-  // The next track with a preview after `index`, or -1.
-  const nextTrack = (index: number) => tracks().findIndex((_track, n) => n > index && hasTrack(n));
-  // The last track with a preview before `index`, or -1.
-  const previousTrack = (index: number) => tracks().reduce((found, _track, n) => (n < index && hasTrack(n) ? n : found), -1);
-
-  // The player's buttons, as on a CD player. Play resumes, or starts the first track; pause holds
-  // the track; next skips ahead; previous restarts the track after its first three seconds, and
-  // otherwise goes back one. Only Play starts the music: unless a track is playing, next and
-  // previous only cue one, paused at its start. Stopped counts as sitting at the first track.
-  function button(kind: PlayerButton) {
-    diag.log(`button ${kind} state=${state()}`);
-    diag.trace(kind);
-    unlock();
-    const stopped = state() === 'stopped';
-    const index = stopped ? -1 : current();
-    const autoplay = state() === 'playing' || state() === 'loading';
-    if (kind === 'play') {
-      if (index < 0) void play(nextTrack(-1));
-      else if (state() === 'paused') void play(index);
-    } else if (kind === 'pause') {
-      pause();
-    } else if (kind === 'next') {
-      const next = nextTrack(stopped ? nextTrack(-1) : index);
-      if (next >= 0) void play(next, autoplay);
-    } else if (stopped) {
-      const first = nextTrack(-1);
-      if (first >= 0) void play(first, false);
-    } else {
-      const previous = previousTrack(index);
-      if (position() > 3 || previous < 0) restart();
-      else void play(previous, autoplay);
-    }
-  }
-
-  createEffect(on(options.shown, (shown) => {
-    if (!shown) stop();
-  }, { defer: true }));
-  onCleanup(() => {
-    request++;
-    stopSource();
-    cancelDecoding();
-    void context?.close();
-  });
-  // For the checks (scripts/check-album.mjs).
-  if (import.meta.env.DEV) (window as unknown as { __previews: unknown }).__previews = {
-    state, position, current,
-    cached: () => [...buffers.keys()], pending: () => [...decoding.keys()],
-  };
-
-  return {
-    current: () => (state() === 'stopped' ? -1 : current()),
-    failed,
-    playable: () => nextTrack(-1) >= 0,
-    localAudio,
-    playing: () => state() === 'playing',
-    previewEnded,
-    stop,
-    importAudio: (files: File[]) => {
-      stop();
-      setFailed(false);
-      setLocalAlbum(options.album().id);
-      setLocalFiles(files);
-    },
-    toggle: () => {
-      unlock();
-      return current() >= 0 && state() !== 'stopped' ? play(current()) : play(nextTrack(-1));
-    },
-    button,
-  };
-}
 
 // The inside pages of an album's booklet, for the scene, which adds the cover and back page its case
 // already shows. The archive stores many booklet pages as two-page spreads: they are split only in
@@ -863,48 +477,35 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   // Booklet and Listen: while a case is open with its disc and booklet in it, so after an eject, or
   // after the booklet is closed, only once it is back in the case.
   const caseActions = createMemo(() => pointer().opened >= 0 && !pointer().discOut && !pointer().bookletOut);
-  const previews = createPreviews({
-    album: selected, shown: listening,
-    onPlaying: (playing) => { diag.log(`onPlaying(${playing})`); scene?.setPlaying(playing); }, onDisplay: (track, seconds) => scene?.setDisplay(track, seconds),
-  });
-  // Independent reader overlay: keep the physical disc seated and the preview engine active.
-  const [spotifyOpen, setSpotifyOpen] = createSignal(false);
   const [readerOpen, setReaderOpen] = createSignal(false);
+  // Spotify is the sole audio source. Its connection is independent of the booklet UI.
   const spotify = createSpotify(value => {
-    if (spotifyOpen() && seated()) scene?.setPlaying(Boolean(value && !value.paused));
+    if (!seated()) return;
+    scene?.setPlaying(Boolean(value && !value.paused));
   });
   const openSpotify = () => {
-    previews.stop(); setReaderOpen(false); setSpotifyOpen(true);
+    setReaderOpen(false);
     if (spotify.connected()) void spotify.connect();
     else spotify.login('#/' + selected().id + '/listen');
   };
-  createEffect(on([spotify.connected, seated], ([connected, isSeated]) => {
-    if (connected && isSeated && selected().spotify && !previews.localAudio()) {
-      previews.stop(); setSpotifyOpen(true);
-    } else if (!isSeated) { spotify.pause(); setSpotifyOpen(false); }
-  }));
+  createEffect(on(seated, (isSeated) => {
+    if (!isSeated) spotify.pause();
+    else if (spotify.connected()) void spotify.connect();
+  }, { defer: true }));
   const control = (kind: PlayerButton) => {
-    if (spotifyOpen() && selected().spotify) spotify.button(kind, selected().spotify!);
-    else previews.button(kind);
+    const id = selected().spotify;
+    if (!id) return;
+    if (kind === 'play' && !spotify.ready()) { openSpotify(); return; }
+    if (spotify.ready()) spotify.button(kind, id);
   };
-  const controlReady = () => spotifyOpen() ? spotify.ready() : previews.playable();
-  const toggleMusic = () => { if (spotifyOpen()) control(spotify.state()?.paused === false ? 'pause' : 'play'); else previews.toggle(); };
+  const controlReady = () => Boolean(selected().spotify);
+  const toggleMusic = () => control(spotify.state()?.paused === false ? 'pause' : 'play');
   const [readerIndex, setReaderIndex] = createSignal(0);
   const [localScans, setLocalScans] = createSignal<string[]>([]);
   const [scanError, setScanError] = createSignal('');
-  const [audioImportError, setAudioImportError] = createSignal('');
   const [readerTurn, setReaderTurn] = createSignal<{old: string; direction: number} | null>(null);
   let readerTimer = 0;
   let swipeStart: number | null = null;
-  const importAlbumAudio = (event: Event) => {
-    const input = event.currentTarget as HTMLInputElement;
-    const files = Array.from(input.files ?? []).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    const count = selected().tracks?.length ?? 0;
-    if (!count || files.length !== count) { setAudioImportError('Selecione as ' + count + ' faixas em arquivos separados, numeradas na ordem do CD.'); return; }
-    spotify.pause(); setSpotifyOpen(false);
-    previews.importAudio(files);
-    setAudioImportError('');
-  };
   const readerPages = createMemo(() => {
     const a = selected();
     if (a.id === 'rush-2112' && localScans().length) return localScans();
@@ -936,25 +537,6 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   createEffect(() => { if (!seated()) setReaderOpen(false); });
   onCleanup(() => { clearTimeout(readerTimer); localScans().forEach(url => URL.revokeObjectURL(url)); });
   let playButton!: HTMLButtonElement;
-  // The track phones show under the transport row: on a change the old one fades out, then the new
-  // one fades in, as the caption does.
-  const [trackShown, setTrackShown] = createSignal(-1);
-  const [trackSwitching, setTrackSwitching] = createSignal(false);
-  let trackTimer = 0;
-  createEffect(on(previews.current, (index) => {
-    clearTimeout(trackTimer);
-    if (reducedMotion || trackShown() === index) {
-      setTrackShown(index);
-      setTrackSwitching(false);
-      return;
-    }
-    setTrackSwitching(true);
-    trackTimer = window.setTimeout(() => {
-      setTrackShown(index);
-      setTrackSwitching(false);
-    }, 200);
-  }, { defer: true }));
-  onCleanup(() => clearTimeout(trackTimer));
   // The transport button that was just pressed, here or on the player itself: its symbol dips in
   // and springs back with the player's button (pressButton's 0.07 s in).
   const [pressed, setPressed] = createSignal<PlayerButton | null>(null);
@@ -980,10 +562,8 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     onFocus: (event: FocusEvent) => scene?.focusButton((event.currentTarget as HTMLElement).matches(':focus-visible') ? kind : null),
     onBlur: () => scene?.focusButton(null),
   });
-  // The album on Apple Music and Spotify, and where to buy the CD: the artist's shop when
+  // Where to buy the CD: the artist's shop when
   // collection.json names one, otherwise an Amazon search.
-  const spotifyLink = () => `https://open.spotify.com/album/${selected().spotify}`;
-  const appleLink = () => `https://music.apple.com/${selected().appleMusicCountry ?? 'us'}/album/${selected().appleMusic}`;
   const buyLink = () => selected().buy ?? `https://www.amazon.com/s?k=${encodeURIComponent(`${selected().artist} ${selected().title} CD`)}&i=popular`;
   // What a click does, for the bubble cursor.
   const bubbleLabel = () => {
@@ -1432,37 +1012,26 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
             </button>
           )}</For>
         </div>
-        {/* Phones only (CSS): the current track under the buttons, since the player's screen is too
-            small to read there. Its line stays while stopped, so nothing moves when a track starts. */}
-        <p class="transport-track" classList={{ 'is-switching': trackSwitching() }} aria-hidden="true">
-          <Show when={trackShown() >= 0}>
-            <span class="transport-track-number">{String(trackShown() + 1).padStart(2, '0')}</span>
-            <span class="transport-track-title">{selected().tracks?.[trackShown()]?.title}</span>
-          </Show>
-        </p>
-        <Show when={!spotifyOpen() && !previews.localAudio()}>
-          <p class="transport-note preview-note" role="status">{previews.previewEnded() ? 'Prévia encerrada · avance ou repita a faixa' : 'Prévia de 30 s'}</p>
+        <Show when={spotify.state()?.track_window.current_track}>
+          <p class="transport-track"><span class="transport-track-title">{spotify.state()?.track_window.current_track.name}</span></p>
         </Show>
-        <Show when={!spotifyOpen() && previews.failed()}><p class="transport-note" role="status">Não foi possível carregar a faixa.</p></Show>
+        <Show when={!selected().spotify}><p class="transport-note">Álbum indisponível no Spotify.</p></Show>
+        <Show when={selected().spotify && !spotify.ready() && spotify.connected()}><p class="transport-note" role="status">{spotify.status()}</p></Show>
+        <Show when={spotify.ready() && spotify.status() !== 'Spotify Premium conectado' && spotify.status()}><p class="transport-note" role="status">{spotify.status()}</p></Show>
       </div>
       {/* The caption, with controls level with it either side. On the row it opens the album in front
           (Tab reaches it between the arrows); in the other views it only names it, Booklet and Listen
           doing the rest. Either side: the arrows while the row is browsed (and to turn the booklet's
-          pages while it is out), Booklet and Listen while a case is open, Apple and Spotify (left) and
+          pages while it is out), Booklet and Listen while a case is open, Spotify connection (left) and
           Buy the CD (right) once the disc has landed in the player (with the transport row). Each
           pair fades out before the next fades in. */}
       <footer class="bottom-bar" classList={{ 'is-hidden': !revealed(), 'is-leaving': leaving() || aboutOpen() }}>
         <button class="case-action is-left" classList={{ 'is-shown': caseActions(), 'has-bubble': canBubble }} type="button" ref={bookletButton}
           inert={caseActions() ? undefined : true} onClick={() => { if (!busy()) scene?.openBooklet(); }} {...cursor.button}>Booklet</button>
-        {/* Apple first: the previews are theirs. */}
         <span class="store-links is-left">
-          <Show when={selected().appleMusic}>
-            <a class="case-action store-link" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} href={appleLink()} target="_blank" rel="noopener"
-              inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>Apple</a>
-          </Show>
-          <Show when={selected().spotify}>
+          <Show when={selected().spotify && !spotify.ready()}>
             <button class="case-action store-link" type="button" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} onClick={openSpotify}
-              inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>{spotify.connected() ? 'Spotify' : 'Conectar Spotify'}</button>
+              inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>{spotify.connected() ? 'Reconectar Spotify' : 'Conectar Spotify'}</button>
           </Show>
         </span>
         <button class="album-arrow is-prev" ref={prevArrow} classList={{ 'is-shown': browsing() || pageArrows(), 'has-bubble': canBubble }} type="button"
@@ -1484,23 +1053,8 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
         <button class="case-action is-right" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} type="button"
           inert={seated() && !pointer().bookletOut ? undefined : true} onClick={() => { if (!busy()) scene?.openBooklet(); }} {...cursor.button}>Encarte</button>
       </footer>
-      <Show when={selected().id === 'rush-2112' && seated() && pointer().bookletOut && !spotifyOpen()}>
+      <Show when={selected().id === 'rush-2112' && seated() && pointer().bookletOut}>
         <a class="corner-button github-link is-shown" href="https://cygnus-x1.net/links/rush/albums-2112.php" target="_blank" rel="noopener">Letras ↗</a>
-      </Show>
-      <Show when={spotifyOpen() && selected().spotify}>
-        <aside class="spotify-dock spotify-premium" aria-label="Spotify Premium">
-          <div class="spotify-dock-head"><span>Spotify · Premium</span><button type="button" onClick={() => { spotify.logout(); setSpotifyOpen(false); scene?.setPlaying(false); }} aria-label="Desconectar Spotify">×</button></div>
-          <Show when={spotify.state()?.track_window.current_track} fallback={<p class="spotify-status">{spotify.status() || 'Conecte sua conta Spotify.'}</p>}>{track => (
-            <a class="spotify-now" href={'https://open.spotify.com/track/'+track().uri.split(':').pop()} target="_blank" rel="noopener">
-              <Show when={track().album.images[0]?.url}><img src={track().album.images[0].url} alt="Capa do álbum"/></Show>
-              <span><strong>{track().name}</strong><small>{track().artists.map(a=>a.name).join(', ')}</small></span>
-            </a>
-          )}</Show>
-          <Show when={!spotify.ready()}><button type="button" class="spotify-connect" onClick={openSpotify}>{spotify.connected() ? 'Reconectar' : 'Autorizar Spotify'}</button></Show>
-          <Show when={spotify.ready()}><p class="spotify-status">Use os botões do toca-CD.</p></Show>
-          <Show when={spotify.ready() && spotify.status() !== 'Spotify Premium conectado'}><p class="spotify-status" role="status">{spotify.status()}</p></Show>
-          <a class="spotify-official" href={spotifyLink()} target="_blank" rel="noopener">Abrir no Spotify ↗</a>
-        </aside>
       </Show>
       <Show when={readerOpen()}>
         <section class="listening-reader" role="dialog" aria-label="Encarte durante a reprodução" aria-modal="true">
@@ -1532,21 +1086,17 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
             </div>
           </Show>
           <div class="reader-audio-source">
-            <label class="reader-import">Carregar áudio do CD<input type="file" accept="audio/*,.flac,.m4a,.mp3,.wav,.ogg" multiple onChange={importAlbumAudio}/></label>
-            <span>{previews.localAudio() ? 'Áudio local · faixas completas' : 'Apple Music · prévias de 30 s'}</span>
-            <Show when={selected().spotify}><button type="button" onClick={openSpotify}>Conectar Spotify</button></Show>
+            <Show when={selected().spotify && !spotify.ready()}><button type="button" onClick={openSpotify}>Conectar Spotify</button></Show>
             <Show when={selected().id !== 'rush-2112'}><a href={buyLink()} target="_blank" rel="noopener">CD ↗</a></Show>
-            <Show when={audioImportError()}><span role="status">{audioImportError()}</span></Show>
-            <Show when={previews.failed()}><span role="status">Não foi possível reproduzir esta faixa.</span></Show>
           </div>
           <footer class="reader-transport">
             <button type="button" disabled={readerIndex() === 0} onClick={() => turnReader(-1)} aria-label="Página anterior">←</button>
             <div class="reader-audio">
-              <button type="button" aria-label="Faixa anterior" disabled={!previews.playable()} onClick={() => previews.button('previous')}>|◀</button>
-              <button type="button" aria-label="Reproduzir" disabled={!previews.playable() || previews.playing()} onClick={() => previews.button('play')}>▶</button>
-              <button type="button" aria-label="Pausar" disabled={!previews.playable() || !previews.playing()} onClick={() => previews.button('pause')}>Ⅱ</button>
-              <button type="button" aria-label="Próxima faixa" disabled={!previews.playable()} onClick={() => previews.button('next')}>▶|</button>
-              <span>{selected().tracks?.[previews.current()]?.title ?? 'Prévia musical'}</span>
+              <button type="button" aria-label="Faixa anterior" disabled={!controlReady()} onClick={() => control('previous')}>|◀</button>
+              <button type="button" aria-label="Reproduzir" disabled={!controlReady() || spotify.state()?.paused === false} onClick={() => control('play')}>▶</button>
+              <button type="button" aria-label="Pausar" disabled={!controlReady() || spotify.state()?.paused !== false} onClick={() => control('pause')}>Ⅱ</button>
+              <button type="button" aria-label="Próxima faixa" disabled={!controlReady()} onClick={() => control('next')}>▶|</button>
+              <span>{spotify.state()?.track_window.current_track.name ?? 'Spotify'}</span>
             </div>
             <button type="button" disabled={readerIndex() >= readerPages().length-1} onClick={() => turnReader(1)} aria-label="Próxima página">→</button>
           </footer>
@@ -1563,7 +1113,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
           </p>
           <p>
             Flick through the row of albums, turn a case over to read its back and spines, open it,
-            leaf through the booklet, and put the disc on the player to hear 30-second song previews.
+            leaf through the booklet, and put the disc on the player to listen via Spotify Premium.
           </p>
           <p>
             Everything is drawn in the browser with three.js from the real artwork: official covers,
@@ -1573,8 +1123,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
             a library I made for flipping through pages on the web.
           </p>
           <p>
-            Covers, booklet scans and disc designs belong to their rights holders. Song previews come
-            from Apple Music.
+            Covers, booklet scans and disc designs belong to their rights holders. Music playback is provided by Spotify.
           </p>
         </div>
         <p class="about-credit">
