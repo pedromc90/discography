@@ -1,13 +1,13 @@
-name: Booklet clarity
+name: Permanent Waves physical CD
 on:
   push:
-    branches: [lab/shelf-v16]
+    branches: [lab/shelf-v17]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  test:
+  import-and-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,11 +15,25 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Import archived original artwork
+        run: node scripts/import-permanent-waves.mjs
       - run: npm run build
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install chromium
-      - name: Check actual physical page texture and framebuffer
+      - name: Bake physical motion and verify all albums
         run: |
           npm run dev > /tmp/discoteca-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          node scripts/bake-shelf-cases.mjs
+          node scripts/check-shelf-lab.mjs
           node scripts/check-booklet-clarity.mjs
+      - name: Commit only tested new album assets
+        run: |
+          git config user.name "discoteca-lab[bot]"
+          git config user.email "discoteca-lab[bot]@users.noreply.github.com"
+          git add -f public/albums/permanent-waves public/shelf-motion/permanent-waves.webp public/shelf-motion/permanent-waves-front.webp
+          git add public/albums/collection.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Lab v17: verified Permanent Waves original scans and baked case"
+            git push origin HEAD:lab/shelf-v17
+          fi
