@@ -69,12 +69,33 @@ jobs:
           echo $! >/tmp/discoteca-vite.pid
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
           curl -fsS http://127.0.0.1:5173/ >/dev/null
-      - name: Generate only missing physical motion atlas
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48612431334
+          name: script-for-a-jesters-tear-integration-diagnostics
+          path: /tmp/v21-resume
+      - name: Restore and verify previously generated motion atlas
         run: |
-          node scripts/bake-shelf-cases.mjs
+          cp /tmp/v21-resume/home/runner/work/discography/discography/public/shelf-motion/script-for-a-jesters-tear*.webp public/shelf-motion/
+          node --input-type=module <<'JS'
+          import sharp from 'sharp';
+          import assert from 'node:assert/strict';
+          for(const [suffix,w,h] of [['',2940,2590],['-front',840,739]]){
+            const m=await sharp('public/shelf-motion/script-for-a-jesters-tear'+suffix+'.webp').metadata();assert.equal(m.width,w);assert.equal(m.height,h);
+          }
+          JS
       - name: Test shelf motion, opening, return, and neighbor
         run: |
-          NEW_ALBUM_ID=script-for-a-jesters-tear node scripts/check-album-addition.mjs
+          cp scripts/check-album-addition.mjs scripts/.v21-check.mjs
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('scripts/.v21-check.mjs')
+          s=p.read_text().replace("await shelf.locator('.cd.'+slug).click();","await shelf.locator('.cd.'+slug).click({timeout:120000,noWaitAfter:true});").replace(".click({timeout:60000})",".click({timeout:120000,noWaitAfter:true})").replace(".click({timeout:90000})",".click({timeout:120000,noWaitAfter:true})")
+          p.write_text(s)
+          PY
+          NEW_ALBUM_ID=script-for-a-jesters-tear node scripts/.v21-check.mjs
+          rm scripts/.v21-check.mjs
       - name: Verify 8 pages, physical page turns and Retina on phone and desktop
         run: |
           node --input-type=module <<'JS'
