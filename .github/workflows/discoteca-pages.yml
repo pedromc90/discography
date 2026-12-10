@@ -1,0 +1,58 @@
+name: Discoteca Lab - GitHub Pages
+on:
+  push:
+    branches: [lab/github-pages]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: discoteca-github-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Check static site and preserve full album collection
+        run: |
+          test -f dist/index.html
+          test -f dist/albums/collection.json
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,access} from 'node:fs/promises';
+          const original=JSON.parse(await readFile('public/albums/collection.json','utf8'));
+          const built=JSON.parse(await readFile('dist/albums/collection.json','utf8'));
+          assert.deepEqual(built,original);
+          assert.ok(built.albums.some(a=>a.id==='wish-you-were-here'));
+          for(const a of built.albums){
+            for(const p of [a.cover,a.back,a.disc,a.bookletBack,...(a.bookletHD||[]),...(a.bookletScans||[])].filter(Boolean))await access('dist/albums/'+a.id+'/'+p);
+          }
+          console.log('Verified',built.albums.length,'albums with unchanged catalog and referenced textures');
+          JS
+          du -sh dist
+          test "$(du -sb dist | cut -f1)" -lt 1000000000
+      - name: Prepare Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish on GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
