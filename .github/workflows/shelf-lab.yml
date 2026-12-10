@@ -1,16 +1,16 @@
-name: Photographic spine polish
+name: Crime of the Century physical CD
 on:
   push:
-    branches: [lab/shelf-v18-final]
+    branches: [lab/shelf-v19]
 concurrency:
-  group: v18-spine-final
+  group: lab-v19
   cancel-in-progress: true
 permissions:
   contents: write
 jobs:
-  polish-and-test:
+  import-and-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,36 +18,34 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Individually polish the three original spines
-        run: node scripts/polish-spines.mjs
-      - name: Save visual-review assets in the isolated branch
+      - name: Import the original edition and polish its own spine
+        run: node scripts/import-crime-of-the-century.mjs
+      - name: Save the new album assets for individual visual review
         run: |
           git config user.name "discoteca-lab[bot]"
           git config user.email "discoteca-lab[bot]@users.noreply.github.com"
-          git add -f public/albums/rush-2112/spine.webp public/albums/permanent-waves/spine.webp public/albums/close-to-the-edge/spine.webp public/albums/spines-v18.json
+          git add -f public/albums/crime-of-the-century
+          git add public/albums/collection.json
           if ! git diff --cached --quiet; then
-            git commit -m "Lab v18: three individually retouched photographic spines"
-            git push origin HEAD:lab/shelf-v18-final
+            git commit -m "Lab v19: original Crime of the Century physical CD assets"
+            git push origin HEAD:lab/shelf-v19
           fi
-      - name: Build and prepare original 4K booklet textures before browser tests
+      - name: Prepare original booklet textures before testing
         run: npm run build
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install chromium
-      - name: Rebuild matching physical animation atlases
+      - name: Bake only the new case and test all four albums
         run: |
           npm run dev > /tmp/discoteca-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
           node scripts/bake-shelf-cases.mjs
           node scripts/check-shelf-lab.mjs
-      - name: Independent physical booklet regression (Retina and page turn)
-        run: |
-          npm run dev > /tmp/discoteca-booklet-vite.log 2>&1 &
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
           node scripts/check-booklet-clarity.mjs
-      - name: Commit tested animation assets
+          node scripts/check-crime-booklet.mjs
+      - name: Commit only verified new motion assets
         run: |
-          git add -f public/shelf-motion/rush.webp public/shelf-motion/rush-front.webp public/shelf-motion/permanent-waves.webp public/shelf-motion/permanent-waves-front.webp public/shelf-motion/close-to-the-edge.webp public/shelf-motion/close-to-the-edge-front.webp
+          git add -f public/shelf-motion/crime-of-the-century.webp public/shelf-motion/crime-of-the-century-front.webp
           if ! git diff --cached --quiet; then
-            git commit -m "Lab v18: verified matching physical spine motion and regression tests"
-            git push origin HEAD:lab/shelf-v18-final
+            git commit -m "Lab v19: verified Crime of the Century motion and four-album regression"
+            git push origin HEAD:lab/shelf-v19
           fi
