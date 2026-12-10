@@ -417,7 +417,7 @@ function bookletPages(album: Album) {
   // pages are upgraded in place to the 4096px masters by GalleryScene.
   if (album.bookletHD?.length === album.bookletPageCount && album.bookletHD?.length) {
     const hd = Promise.all(album.bookletHD.map(async src => {
-      const image = await loadImage(src.replace('/booklet-hd/', '/booklet-preview/'));
+      const image = await loadImage(src.replace('/booklet-hd-crisp/', '/booklet-preview-crisp/').replace('/booklet-hd/', '/booklet-preview/'));
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = image.naturalWidth;
       canvas.getContext('2d')!.drawImage(image,0,0);

@@ -162,7 +162,7 @@ export async function loadCollection(): Promise<Collection> {
         back: resolve(album.back),
         bookletBack: resolve(album.bookletBack),
         bookletScans: album.bookletScans?.map((path) => resolve(path)!),
-        bookletHD: album.bookletHD?.map((path) => resolve(path)!),
+        bookletHD: album.bookletHD?.map((path) => resolve(album.id === 'close-to-the-edge' ? path.replace('booklet-hd/', 'booklet-hd-crisp/') : path)!),
       };
     }),
   };

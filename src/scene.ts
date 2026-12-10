@@ -3713,6 +3713,10 @@ export class GalleryScene {
         const texture = new THREE.CanvasTexture(source);
         texture.colorSpace = THREE.SRGBColorSpace;
         texture.anisotropy = this.shared.anisotropy;
+        if (this.albums[index].bookletHD?.length) {
+          texture.minFilter = THREE.LinearMipmapNearestFilter;
+          texture.magFilter = THREE.LinearFilter;
+        }
         return { page, texture };
       });
       for (const { texture } of made) {
@@ -3780,6 +3784,7 @@ export class GalleryScene {
     const magazine = this.magazine;
     if (!item || !magazine || this.read < 1 || !item.bookletLoaded || !item.insertReady || !this.magazineReady || !this.inBooklet || this.bookletShown) return;
     this.bookletShown = true;
+    this.applyPixelRatio();
     this.bookletShift = this.bookletTarget = 0.5;
     this.scene.add(magazine);
     if (this.bookletSingle) magazine.update(bookletLayout('single'));
@@ -3860,6 +3865,7 @@ export class GalleryScene {
     this.magazine = null;
     this.pendingPages = null;
     this.magazineReady = this.bookletShown = this.closingBooklet = false;
+    if (!this.destroyed) this.applyPixelRatio();
   }
 
   private reportPage() {
@@ -3918,6 +3924,9 @@ export class GalleryScene {
           this.hdActive.set(texture,preview);
           texture.dispose();
           texture.image = source;
+          texture.minFilter = THREE.LinearMipmapNearestFilter;
+          texture.magFilter = THREE.LinearFilter;
+          texture.anisotropy = this.shared.anisotropy;
           texture.needsUpdate = true;
           this.renderer.initTexture(texture);
           this.request(3);
@@ -4506,9 +4515,12 @@ export class GalleryScene {
     const height = Math.max(1, this.element.clientHeight);
     // Capped: a phone's 3× would be nine times a 1× screen's pixels, and its heat. MSAA smooths the
     // edges there (the renderer's antialias), not resolution: 2 on a phone ran hot and showed little.
-    let ratio = Math.min(window.devicePixelRatio || 1, width <= 767 ? C.pixelRatioNarrow : C.pixelRatioWide);
+    const crispBooklet = this.bookletShown && this.albums[this.reading]?.id === 'close-to-the-edge';
+    const nativeDpr = window.devicePixelRatio || 1;
+    let ratio = crispBooklet ? nativeDpr : Math.min(nativeDpr, width <= 767 ? C.pixelRatioNarrow : C.pixelRatioWide);
     if (width * height * ratio * ratio > C.maxPixels) ratio = Math.sqrt(C.maxPixels / (width * height));
-    this.renderer.setPixelRatio(ratio * QUALITY[this.quality]);
+    const effective = crispBooklet ? ratio : ratio * QUALITY[this.quality];
+    if (Math.abs(this.renderer.getPixelRatio()-effective) > .001) this.renderer.setPixelRatio(effective);
     this.renderer.setSize(width, height);
     this.request(3);
   }
@@ -4518,6 +4530,7 @@ export class GalleryScene {
     const stats = this.frameStats;
     stats.awake += 1;
     if (stats.awake >= 3 && interval <= 0.08) this.frameInterval += (interval - this.frameInterval) * 0.2;
+    if (this.bookletShown && this.albums[this.reading]?.id === 'close-to-the-edge') return;
     if (stats.awake < 3 || interval > 0.08 || this.quality >= QUALITY.length - 1) return;
     stats.total += interval;
     stats.count += 1;

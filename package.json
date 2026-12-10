@@ -9,7 +9,7 @@
     "typecheck": "tsc",
     "build": "tsc && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "prebuild": "node scripts/prepare-rush-2112.mjs"
+    "prebuild": "node scripts/prepare-rush-2112.mjs && node scripts/sharpen-booklet.mjs"
   },
   "dependencies": {
     "@solidjs/router": "^1.0.0",
