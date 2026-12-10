@@ -1,0 +1,121 @@
+name: Lab v20 - Integrate visually reviewed Marillion CD
+on:
+  push:
+    branches: [lab/shelf-v20-misplaced-childhood]
+    paths: ['.github/workflows/lab-v20-integrate.yml']
+concurrency:
+  group: lab-v20-integration
+  cancel-in-progress: false
+permissions:
+  actions: read
+  contents: write
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify stable baseline
+        run: git diff --exit-code 5f889f8d6c69398f80088b67e65fbd703137ccf4 HEAD -- public/albums public/shelf-motion src
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48590534510
+          name: misplaced-childhood-texture-candidate
+          path: public/albums/misplaced-childhood
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Integrate reviewed candidate and only the new catalog entry
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile,access,mkdir} from 'node:fs/promises';
+          import sharp from 'sharp';
+          const p='public/albums/collection.json',cfg=JSON.parse(await readFile(p,'utf8'));
+          const album={"id":"misplaced-childhood","artist":"Marillion","title":"Misplaced Childhood","year":"1985","kind":"Studio album","cover":"cover.webp","coverSmall":"cover-small.webp","disc":"disc.webp","discSmall":"disc-small.webp","back":"back.webp","bookletBack":"booklet-back.webp","bookletScans":[],"bookletHD":["booklet-hd/01.webp","booklet-hd/02.webp","booklet-hd/03.webp","booklet-hd/04.webp","booklet-hd/05.webp","booklet-hd/06.webp","booklet-hd/07.webp","booklet-hd/08.webp","booklet-hd/09.webp","booklet-hd/10.webp","booklet-hd/11.webp","booklet-hd/12.webp","booklet-hd/13.webp","booklet-hd/14.webp","booklet-hd/15.webp","booklet-hd/16.webp","booklet-hd/17.webp","booklet-hd/18.webp","booklet-hd/19.webp","booklet-hd/20.webp"],"bookletPageCount":20,"bookletFit":"contain","bookletPartial":false,"color":"#243c72","accent":"#d94c23","motif":"waves","spotify":"3ExyKxlUkqD41I8tQumMDF","tracks":[{"title":"Pseudo Silk Kimono","length":134},{"title":"Kayleigh","length":244},{"title":"Lavender","length":147},{"title":"Bitter Suite","length":475},{"title":"Heart of Lothian","length":245},{"title":"Waterhole (Expresso Bongo)","length":133},{"title":"Lords of the Backstage","length":113},{"title":"Blind Curve","length":569},{"title":"Childhoods End?","length":272},{"title":"White Feather","length":144}],"musicbrainz":{"releaseGroup":"06896217-3aba-31d3-8b34-bd193c9e2b98","release":"6f282076-a6a2-4b7b-a57e-204fe72b577e"},"sources":{"artwork":"https://musicbrainz.org/release/6f282076-a6a2-4b7b-a57e-204fe72b577e/cover-art","edition":"Parlophone Europe 2017-12-01, 0190295825539","bookletFormat":"All twenty printed pages, visually verified in numeric order; outer spread right/front and left/rear.","bookletHDMethod":"Original scans; Lanczos resizing and conservative luminance sharpening; 4096px textures, no invented artwork.","sourceArtifact":16422764353,"candidateArtifact":16426757278,"reviewArtifact":16427495006}};
+          assert.ok(!cfg.albums.some(a=>a.id===album.id));
+          const root='public/albums/'+album.id;
+          for(const f of ['cover.webp','cover-small.webp','back.webp','disc.webp','disc-small.webp','tray.webp','spine.webp','booklet-back.webp']) await access(root+'/'+f);
+          await mkdir(root+'/booklet-preview',{recursive:true});
+          for(const f of album.bookletHD){
+            const m=await sharp(root+'/'+f).metadata();assert.equal(m.width,4096);assert.equal(m.height,4096);
+            await sharp(root+'/'+f).resize(1536,1536,{kernel:'lanczos3'}).sharpen({sigma:.85,m1:.25,m2:1.8,x1:2,y2:8,y3:12}).webp({quality:94}).toFile(root+'/booklet-preview/'+f.split('/').at(-1));
+          }
+          const proof=JSON.parse(await readFile(root+'/source-review.json','utf8'));
+          proof.status='Visually approved: spine compared to 2112, all twenty pages in order, matching edition barcode and credits; runtime validation required.';
+          proof.reviewArtifact=16427495006;
+          await writeFile(root+'/source-review.json',JSON.stringify(proof,null,2)+'\n');
+          cfg.albums.push(album);await writeFile(p,JSON.stringify(cfg,null,2)+'\n');
+          JS
+      - name: Compile runtime
+        run: npm run build
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install chromium
+      - name: Generate only missing physical motion atlas
+        run: |
+          npm run dev >/tmp/discoteca-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          node scripts/bake-shelf-cases.mjs
+      - name: Test shelf motion, opening, return, and neighbor
+        run: |
+          npm run dev >/tmp/discoteca-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          NEW_ALBUM_ID=misplaced-childhood node scripts/check-album-addition.mjs
+      - name: Verify 20 pages, physical page turns and Retina on phone and desktop
+        run: |
+          npm run dev >/tmp/discoteca-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']});
+          try{
+           for(const [width,height,dpr,mobile] of [[390,844,3,true],[1024,768,2,false]]){
+            const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr,hasTouch:mobile,isMobile:mobile});
+            const errors=[];page.on('pageerror',e=>errors.push(e.message));
+            await page.goto('http://127.0.0.1:5173/#/misplaced-childhood/booklet');
+            await page.waitForFunction(()=>window.scene?.bookletShown&&window.scene.magazine?.pageCount===20,undefined,{timeout:240000});
+            await page.waitForFunction(()=>{const s=window.scene;return s.magazine.visiblePages.every(n=>s.cases[s.reading].bookletSources[n].image?.width===4096)},undefined,{timeout:240000});
+            await page.waitForFunction(()=>!window.scene.viewBusy(),undefined,{timeout:240000});
+            assert.equal(await page.evaluate(()=>window.scene.renderer.getPixelRatio()),dpr);
+            await page.evaluate(()=>window.scene.turnPage(1));
+            await page.waitForFunction(()=>{const s=window.scene;return s.magazine.visiblePages.some(n=>n>0)&&s.magazine.visiblePages.every(n=>s.cases[s.reading].bookletSources[n].image?.width===4096)},undefined,{timeout:240000});
+            assert.deepEqual(errors,[]);console.log('PASS 20-page physical Retina booklet',width,height,dpr);await page.close();
+           }
+          }finally{await browser.close();}
+          JS
+      - name: Confirm prior album assets and catalog entries are unchanged
+        run: |
+          git diff --exit-code 5f889f8d6c69398f80088b67e65fbd703137ccf4 -- public/albums/rush-2112 public/albums/close-to-the-edge public/albums/permanent-waves public/albums/crime-of-the-century src
+          git diff --exit-code 5f889f8d6c69398f80088b67e65fbd703137ccf4 -- public/shelf-motion
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {readFile} from 'node:fs/promises';
+          const old=JSON.parse(execFileSync('git',['show','5f889f8d6c69398f80088b67e65fbd703137ccf4:public/albums/collection.json'],{encoding:'utf8'}));
+          const current=JSON.parse(await readFile('public/albums/collection.json','utf8'));
+          assert.deepEqual(current.albums.slice(0,-1),old.albums);
+          assert.equal(current.albums.at(-1).id,'misplaced-childhood');
+          JS
+      - name: Save only reviewed and validated new album
+        run: |
+          git config user.name "discoteca-lab[bot]"
+          git config user.email "discoteca-lab[bot]@users.noreply.github.com"
+          git add -f public/albums/misplaced-childhood public/albums/collection.json public/shelf-motion/misplaced-childhood.webp public/shelf-motion/misplaced-childhood-front.webp
+          git diff --cached --stat
+          git commit -m "Lab v20: visually reviewed Misplaced Childhood, full 20-page booklet and tested physical motion"
+          git push origin HEAD:lab/shelf-v20-misplaced-childhood
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: misplaced-childhood-integration-diagnostics
+          path: |
+            /tmp/discoteca-vite.log
+            public/shelf-motion/misplaced-childhood*.webp
+            public/albums/collection.json
+          retention-days: 14
