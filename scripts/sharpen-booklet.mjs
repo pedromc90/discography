@@ -15,3 +15,16 @@ for(const {page} of pages){
  console.log('CRISP',page,4096,4096);
 }
 await writeFile(root+'/booklet-hd-crisp/metadata.json',JSON.stringify({version:16,pages:pages.length,method:'Luminance-only edge sharpening; native display DPR during physical booklet; no new text'},null,2)+'\n');
+
+// Generate lightweight reading previews for every archived HD booklet.
+const collection=JSON.parse(await readFile('public/albums/collection.json','utf8'));
+for(const album of collection.albums){
+ if(album.id==='close-to-the-edge'||!album.bookletHD?.length)continue;
+ const folder='public/albums/'+album.id;
+ await mkdir(folder+'/booklet-preview',{recursive:true});
+ for(const path of album.bookletHD){
+  const name=path.split('/').at(-1);
+  await sharp(folder+'/'+path).resize(1536,1536,{kernel:'lanczos3'}).sharpen({sigma:.85,m1:.25,m2:1.8,x1:2,y2:8,y3:12}).webp({quality:94}).toFile(folder+'/booklet-preview/'+name);
+ }
+ console.log('PREVIEW',album.id,album.bookletHD.length);
+}
