@@ -307,6 +307,104 @@
           "tray": "36665280145"
         }
       }
+    },
+    {
+      "id": "misplaced-childhood",
+      "artist": "Marillion",
+      "title": "Misplaced Childhood",
+      "year": "1985",
+      "kind": "Studio album",
+      "cover": "cover.webp",
+      "coverSmall": "cover-small.webp",
+      "disc": "disc.webp",
+      "discSmall": "disc-small.webp",
+      "back": "back.webp",
+      "bookletBack": "booklet-back.webp",
+      "bookletScans": [],
+      "bookletHD": [
+        "booklet-hd/01.webp",
+        "booklet-hd/02.webp",
+        "booklet-hd/03.webp",
+        "booklet-hd/04.webp",
+        "booklet-hd/05.webp",
+        "booklet-hd/06.webp",
+        "booklet-hd/07.webp",
+        "booklet-hd/08.webp",
+        "booklet-hd/09.webp",
+        "booklet-hd/10.webp",
+        "booklet-hd/11.webp",
+        "booklet-hd/12.webp",
+        "booklet-hd/13.webp",
+        "booklet-hd/14.webp",
+        "booklet-hd/15.webp",
+        "booklet-hd/16.webp",
+        "booklet-hd/17.webp",
+        "booklet-hd/18.webp",
+        "booklet-hd/19.webp",
+        "booklet-hd/20.webp"
+      ],
+      "bookletPageCount": 20,
+      "bookletFit": "contain",
+      "bookletPartial": false,
+      "color": "#243c72",
+      "accent": "#d94c23",
+      "motif": "waves",
+      "spotify": "3ExyKxlUkqD41I8tQumMDF",
+      "tracks": [
+        {
+          "title": "Pseudo Silk Kimono",
+          "length": 134
+        },
+        {
+          "title": "Kayleigh",
+          "length": 244
+        },
+        {
+          "title": "Lavender",
+          "length": 147
+        },
+        {
+          "title": "Bitter Suite",
+          "length": 475
+        },
+        {
+          "title": "Heart of Lothian",
+          "length": 245
+        },
+        {
+          "title": "Waterhole (Expresso Bongo)",
+          "length": 133
+        },
+        {
+          "title": "Lords of the Backstage",
+          "length": 113
+        },
+        {
+          "title": "Blind Curve",
+          "length": 569
+        },
+        {
+          "title": "Childhoods End?",
+          "length": 272
+        },
+        {
+          "title": "White Feather",
+          "length": 144
+        }
+      ],
+      "musicbrainz": {
+        "releaseGroup": "06896217-3aba-31d3-8b34-bd193c9e2b98",
+        "release": "6f282076-a6a2-4b7b-a57e-204fe72b577e"
+      },
+      "sources": {
+        "artwork": "https://musicbrainz.org/release/6f282076-a6a2-4b7b-a57e-204fe72b577e/cover-art",
+        "edition": "Parlophone Europe 2017-12-01, 0190295825539",
+        "bookletFormat": "All twenty printed pages, visually verified in numeric order; outer spread right/front and left/rear.",
+        "bookletHDMethod": "Original scans; Lanczos resizing and conservative luminance sharpening; 4096px textures, no invented artwork.",
+        "sourceArtifact": 16422764353,
+        "candidateArtifact": 16426757278,
+        "reviewArtifact": 16427495006
+      }
     }
   ]
 }

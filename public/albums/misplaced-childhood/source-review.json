@@ -1,0 +1,27 @@
+{
+  "ids": {
+    "cover": "35576945584",
+    "back": "35576946650",
+    "disc": "35576960306",
+    "tray": "35576959580",
+    "outer": "35576948325",
+    "interior": [
+      "35576949477",
+      "35576950681",
+      "35576951834",
+      "35576953138",
+      "35576954600",
+      "35576955985",
+      "35576956874",
+      "35576957631",
+      "35576958469"
+    ]
+  },
+  "pageCount": 20,
+  "sourceRun": 48585901517,
+  "sourceArtifact": 16422764353,
+  "editionEvidence": "2017 remaster/reissue credits, barcode 0190295825539, same archived scan set; verify release metadata and Spotify before catalog integration",
+  "pageOrder": "Outer right = page 1; nine interior spreads left-to-right in printed order 2-19; outer left = page 20",
+  "status": "Visually approved: spine compared to 2112, all twenty pages in order, matching edition barcode and credits; runtime validation required.",
+  "reviewArtifact": 16427495006
+}
