@@ -13,9 +13,16 @@ try{
    let stage='initialise';
    const wait=async(fn,label)=>{stage=label;try{await page.waitForFunction(fn,undefined,{timeout:150000});}catch(e){console.error('FAILED',id,width+'x'+height,stage,await page.evaluate(()=>{const s=window.scene;return s?{ready:s.ready,busy:s.viewBusy(),opened:s.opened,reading:s.reading,read:s.read,shown:s.bookletShown,magazineReady:s.magazineReady,bookletLoaded:s.cases[s.reading]?.bookletLoaded,bookletReady:s.cases[s.reading]?.bookletReady,insertReady:s.cases[s.reading]?.insertReady,page:s.magazine?.page,turning:s.magazine?.turning}:null;}));await page.screenshot({path:'regression-failure.png'}).catch(()=>{});throw e;}};
    await page.emulateMedia({reducedMotion:'no-preference'});
-   await page.goto(base+'#/'+id+'/open');
+   await page.goto(base+'#/');
+   await page.locator('.shelf-cd').first().waitFor({timeout:60000});
+   assert.equal(await page.locator('.shelf-cd').count(),2,'shelf contains both albums');
+   assert.deepEqual(await page.locator('.shelf-plaque span').allTextContents(),['Rush','Yeah Yeah Yeahs'],'alphabetical artist grouping');
+   await page.locator('[data-album="'+id+'"]').click();
+   await page.waitForURL('**/#/'+id,{timeout:60000});
+   await wait(()=>window.scene?.ready&&!window.scene.viewBusy(),'selected case');
+   await page.evaluate(()=>window.scene.open());
    await wait(()=>window.scene?.ready&&!window.scene.viewBusy()&&window.scene.opened>=0,'case open');
-   assert.equal(await page.evaluate(()=>window.scene.albums.length),2);
+   assert.equal(await page.evaluate(()=>window.scene.albums.length),1,'only the selected 3D album is loaded');
    await page.evaluate(()=>window.scene.openBooklet());
    await wait(()=>window.scene?.bookletShown&&!window.scene.viewBusy(),'booklet loaded');
    assert.equal(await page.evaluate(()=>window.scene.magazine.pageCount),count,id+' page count');

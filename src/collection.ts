@@ -37,6 +37,8 @@ export interface AlbumConfig {
   artist?: string;
   title: string;
   year: string;
+  // Optional ISO date for ordering multiple albums released in the same year.
+  releaseDate?: string;
   kind: string;
   cover: string;
   // Scan of the printed CD.
