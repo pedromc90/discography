@@ -1004,7 +1004,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   // Keeps the route on the album in front and its view (see Gallery), except while a jump is still
   // on its way to the route it came from.
   createEffect(() => {
-    const mode: GalleryMode | null = bookletOpen() ? 'booklet' : listening() ? 'listen' : pointer().opened >= 0 ? 'open' : null;
+    const mode: GalleryMode | null = listening() ? 'listen' : bookletOpen() ? 'booklet' : pointer().opened >= 0 ? 'open' : null;
     const path = aboutOpen() ? aboutPath : galleryPath(albums[active()].id, mode);
     if (revealed() && !leaving()) props.onPath(path);
   });
@@ -1166,7 +1166,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   const [backLabel, setBackLabel] = createSignal<'Close' | 'Eject'>(props.link.mode === 'listen' ? 'Eject' : 'Close');
   const [backSwitching, setBackSwitching] = createSignal(false);
   let backTimer = 0;
-  createEffect(on(listening, (listen) => {
+  createEffect(on(() => listening() && !bookletOpen(), (listen) => {
     const label = listen ? 'Eject' : 'Close';
     clearTimeout(backTimer);
     if (reducedMotion || pointer().opened < 0 || label === backLabel()) {
@@ -1223,6 +1223,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
       if (event.key === 'Home') { event.preventDefault(); scene.turnTo(0); }
       if (event.key === 'End') { event.preventDefault(); scene.turnTo(bookletPage().count - 1); }
       if (event.key === 'Escape') { event.preventDefault(); back(); }
+      if (event.key === ' ' && listening() && !(event.target as Element | null)?.closest?.('button, a, input, textarea, select')) { event.preventDefault(); previews.toggle(); }
       return;
     }
     // On its way back nothing else works yet.
@@ -1356,7 +1357,9 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
         tabIndex={pointer().opened >= 0 || aboutOpen() ? 0 : -1} aria-hidden={pointer().opened < 0 && !aboutOpen()} {...cursor.button}>
         <span class="back-label" classList={{ 'is-switching': backSwitching() }}>{backLabel()}</span>
       </button>
-      <a class="corner-button github-link" classList={{ 'is-shown': revealed(), 'has-bubble': canBubble }} href={repository} target="_blank" rel="noopener" {...cursor.button}>GitHub</a>
+      <Show when={seated() && !pointer().bookletOut} fallback={<a class="corner-button github-link" classList={{ 'is-shown': revealed() && !pointer().bookletOut, 'has-bubble': canBubble }} href={repository} target="_blank" rel="noopener" {...cursor.button}>GitHub</a>}>
+        <button class="corner-button github-link is-shown" type="button" onClick={openReader} {...cursor.button}>Arquivos</button>
+      </Show>
       {cursor.view()}
       {/* A hairline ring that fills clockwise from the top, with the count inside: no word. The count
           is hidden from screen readers, which would announce every step; they get the progress
@@ -1374,7 +1377,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
       {/* Under the player: its four buttons again, with the same symbols, once the disc has landed.
           They press the player's own buttons (so those move too), and keyboard focus on one lights
           its symbol on the player. */}
-      <div class="transport" classList={{ 'is-shown': seated(), 'has-bubble': canBubble }} style={{ top: transportTop() === null ? undefined : `${transportTop()}px` }}
+      <div class="transport" classList={{ 'is-shown': seated(), 'is-reading': pointer().bookletOut, 'has-bubble': canBubble }} style={{ top: pointer().bookletOut ? undefined : transportTop() === null ? undefined : `${transportTop()}px` }}
         role="group" aria-label="Player" inert={seated() ? undefined : true} {...cursor.surface}>
         <div class="transport-buttons" data-bubble-group>
           <For each={PLAYER_BUTTONS}>{(kind) => (
@@ -1406,12 +1409,12 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
         {/* Apple first: the previews are theirs. */}
         <span class="store-links is-left">
           <Show when={selected().appleMusic}>
-            <a class="case-action store-link" classList={{ 'is-shown': seated(), 'has-bubble': canBubble }} href={appleLink()} target="_blank" rel="noopener"
-              inert={seated() ? undefined : true} {...cursor.button}>Apple</a>
+            <a class="case-action store-link" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} href={appleLink()} target="_blank" rel="noopener"
+              inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>Apple</a>
           </Show>
           <Show when={selected().spotify}>
-            <a class="case-action store-link" classList={{ 'is-shown': seated(), 'has-bubble': canBubble }} href={spotifyLink()} target="_blank" rel="noopener"
-              inert={seated() ? undefined : true} {...cursor.button}>Spotify</a>
+            <a class="case-action store-link" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} href={spotifyLink()} target="_blank" rel="noopener"
+              inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>Spotify</a>
           </Show>
         </span>
         <button class="album-arrow is-prev" ref={prevArrow} classList={{ 'is-shown': browsing() || pageArrows(), 'has-bubble': canBubble }} type="button"
@@ -1430,8 +1433,8 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
           inert={browsing() || pageArrows() ? undefined : true} onClick={() => (bookletOpen() ? scene?.turnPage(1) : scene?.step(1))} {...cursor.button}>→</button>
         <button class="case-action is-right" classList={{ 'is-shown': caseActions(), 'has-bubble': canBubble }} type="button" ref={listenButton}
           inert={caseActions() ? undefined : true} onClick={() => { if (!busy()) scene?.insert(); }} {...cursor.button}>Listen</button>
-        <button class="case-action is-right" classList={{ 'is-shown': seated(), 'has-bubble': canBubble }} type="button"
-          inert={seated() ? undefined : true} onClick={openReader} {...cursor.button}>Encarte</button>
+        <button class="case-action is-right" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} type="button"
+          inert={seated() && !pointer().bookletOut ? undefined : true} onClick={() => { if (!busy()) scene?.openBooklet(); }} {...cursor.button}>Encarte</button>
       </footer>
       <Show when={readerOpen()}>
         <section class="listening-reader" role="dialog" aria-label="Encarte durante a reprodução" aria-modal="true">

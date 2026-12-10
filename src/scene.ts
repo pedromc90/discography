@@ -3347,7 +3347,7 @@ export class GalleryScene {
 
   // Stops the disc and puts it back in its case.
   eject() {
-    if (!this.inPlayer) return;
+    if (!this.inPlayer || this.reading >= 0) return;
     clearTimeout(this.screenScrollTimer);
     this.screenScrollTimer = 0;
     this.inPlayer = this.seated = false;
@@ -3487,7 +3487,7 @@ export class GalleryScene {
   // disc out.
   openBooklet(atOnce = false) {
     const item = this.cases[this.opened];
-    if (!this.ready || !item || this.inBooklet || this.listening >= 0 || (this.reading >= 0 && this.reading !== this.opened)) return;
+    if (!this.ready || !item || this.inBooklet || (this.listening >= 0 && (!this.seated || this.listening !== this.opened)) || (this.reading >= 0 && this.reading !== this.opened)) return;
     if (!atOnce && !this.fullyOpen(item)) return;
     this.inBooklet = true;
     this.closingBooklet = false;
@@ -3955,8 +3955,8 @@ export class GalleryScene {
 
   private updateCursor() {
     if (!this.press) {
-      this.element.style.cursor = this.inPlayer ? (this.overButton || this.overDisc ? 'pointer' : 'default')
-        : this.reading >= 0 ? (this.overPage ? 'pointer' : 'default') : this.hovered >= 0 ? 'pointer' : 'grab';
+      this.element.style.cursor = this.reading >= 0 ? (this.overPage ? 'pointer' : 'default')
+        : this.inPlayer ? (this.overButton || this.overDisc ? 'pointer' : 'default') : this.hovered >= 0 ? 'pointer' : 'grab';
     }
     const state: PointerState = {
       hovered: this.hovered, active: this.activeIndex(), opened: this.opened, dragging: this.dragging, overDisc: this.overDisc, overBooklet: this.overBooklet,
@@ -4522,13 +4522,14 @@ export class GalleryScene {
   private updatePlayer(dt: number) {
     const t = this.listen;
     const pan = viewPan(t);
+    const readerPan = ease.power3InOut(clamp(this.read, 0, 1));
     const start = bookletPanStart(this.lidAngle, this.bookletSide);
     const bookletAway = viewPan(this.read - start + C.viewPanFrom);
     const away = Math.max(pan, bookletAway);
     this.gallery.position.x = 0;
     this.gallery.position.y = away * C.insertPan;
     this.gallery.position.z = 0;
-    this.setLens(away, pan);
+    this.setLens(away, pan * (1 - readerPan));
     // While the row pans out and the player rises in, each is drawn only while some of it is
     // still on screen (offscreen): drawing both detailed scenes through the whole handoff cost a
     // phone 40 ms a frame. Judged from the open case's and the player's projected extents, so
@@ -4541,7 +4542,7 @@ export class GalleryScene {
     }
     if (!this.playerBuilt) return;
     const player = this.playerBuilt.group;
-    player.position.set(this.playerRest.x, this.playerRest.y - (1 - pan) * C.insertPan - ease.power3In(this.leave) * C.leaveDrop, this.playerRest.z);
+    player.position.set(this.playerRest.x, this.playerRest.y - (1 - pan + readerPan) * C.insertPan - ease.power3In(this.leave) * C.leaveDrop, this.playerRest.z);
     // With the disc landed, the player leans toward the cursor like the open case, only less; it
     // eases back as the disc leaves or the pointer goes.
     const lean = this.seated && this.pointerInside && !this.reducedMotion ? 1 : 0;
@@ -4550,7 +4551,7 @@ export class GalleryScene {
     else this.forceFrames = Math.max(this.forceFrames, 2);
     const tilt = this.playerLean * C.hoverTiltStrength * C.openHoverTilt * C.playerHoverTilt;
     player.rotation.set(tilt * this.pointer.y, THREE.MathUtils.degToRad(C.playerYaw) + tilt * this.pointer.x, 0);
-    player.visible = pan > 0.001 && !(handoff && this.offscreen(player));
+    player.visible = pan > 0.001 && readerPan < 0.999 && !(handoff && this.offscreen(player));
 
     const full = (C.spinRpm / 60) * Math.PI * 2;
     const target = this.playing && !this.reducedMotion ? full : 0;
@@ -4604,6 +4605,7 @@ export class GalleryScene {
     axis.set(0, 1, 0).applyQuaternion(player.quaternion);
     seatPosition.addScaledVector(axis, C.insertHover * (1 - drop));
     const disc = item.disc.group;
+    disc.visible = readerPan < 0.999;
     disc.position.lerpVectors(trayPosition, seatPosition, carry);
     disc.quaternion.slerpQuaternions(trayQuaternion, seatQuaternion, carry);
     disc.scale.setScalar(trayScale.x + (seatScale.x - trayScale.x) * carry);
