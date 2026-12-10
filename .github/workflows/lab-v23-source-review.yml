@@ -1,0 +1,59 @@
+name: Lab v23 targeted source review
+on:
+  push:
+    branches: [lab/shelf-v23-wish-you-were-here]
+    paths: [.github/workflows/lab-v23-source-review.yml]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - name: Download original archive scans and review dimensions
+        run: |
+          python - <<'PY'
+          import json, urllib.request, time, pathlib, io
+          from PIL import Image, ImageOps, ImageDraw
+          root=pathlib.Path('source-review'); root.mkdir(exist_ok=True)
+          rid='e2caa244-bf9c-4fd8-8cd4-b00802b02b02'
+          def get(url):
+              for i in range(5):
+                  try:
+                      req=urllib.request.Request(url.replace('http://','https://',1),headers={'User-Agent':'DiscotecaLab/1.0 (https://github.com/pedromc90/discography)'})
+                      with urllib.request.urlopen(req,timeout=60) as r: return r.read()
+                  except Exception as e:
+                      print(str(e),flush=True)
+                      if i==4: raise
+                      time.sleep(3*(2**i))
+          data=json.loads(get('https://coverartarchive.org/release/'+rid))
+          (root/'archive.json').write_text(json.dumps(data,indent=2))
+          rows=[]; tiles=[]
+          for x in data['images']:
+              ident=str(x['id']); raw=get(x['image'])
+              im=Image.open(io.BytesIO(raw)); im.load()
+              (root/(ident+'.'+(im.format or 'JPEG').lower())).write_bytes(raw)
+              row={'id':ident,'types':x['types'],'comment':x.get('comment'),'width':im.width,'height':im.height}
+              rows.append(row); print(json.dumps(row),flush=True)
+              tile=Image.new('RGB',(620,360),'white')
+              thumb=ImageOps.contain(im.convert('RGB'),(600,300))
+              tile.paste(thumb,((620-thumb.width)//2,5))
+              ImageDraw.Draw(tile).text((8,310),ident+' '+','.join(x['types'])+' '+str(im.size),fill='black')
+              ImageDraw.Draw(tile).text((8,330),str(x.get('comment',''))[:100],fill='black')
+              tiles.append(tile)
+          assert len(rows)>=7, 'Incomplete source set'
+          (root/'dimensions.json').write_text(json.dumps(rows,indent=2))
+          sheet=Image.new('RGB',(1240,360*((len(tiles)+1)//2)),'#eeeeee')
+          for i,t in enumerate(tiles): sheet.paste(t,((i%2)*620,(i//2)*360))
+          sheet.save(root/'contact-sheet.jpg',quality=92)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wish-you-were-here-original-source-review
+          path: source-review
+          retention-days: 14
