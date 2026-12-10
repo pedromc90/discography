@@ -44,6 +44,6 @@ album.bookletBack='booklet/02.webp';
 album.bookletScans=[];
 album.bookletPageCount=2;
 album.bookletPartial=true;
-if(collection.albums.length!==2||!collection.albums.some(a=>a.id==='its-blitz'))throw Error('Expected the two reference albums.');
+if(!album||!collection.albums.some(a=>a.id==='its-blitz'))throw Error('Missing reference albums.');
 await writeFile(manifest,JSON.stringify(collection,null,2)+'\n');
 console.log('Discoteca albums:',collection.albums.map(a=>a.id).join(', '),'2112 booklet real images:',album.bookletPageCount);
