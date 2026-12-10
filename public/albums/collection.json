@@ -109,7 +109,8 @@
       "sources": {
         "artwork": "https://musicbrainz.org/release/1725216e-1939-426d-9fa6-521b1ce8acfc/cover-art",
         "bookletFormat": "Original European 1994 CD scans, archive ordering provisional; no invented pages."
-      }
+      },
+      "bookletPageCount": 8
     }
   ]
 }
