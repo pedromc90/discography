@@ -392,6 +392,9 @@ interface Previews {
   playable: Accessor<boolean>;
   toggle(): void;
   button(button: PlayerButton): void;
+  importAudio(files: File[]): void;
+  localAudio: Accessor<boolean>;
+  playing: Accessor<boolean>;
 }
 
 // The player view's 30-second previews. The player's buttons (and the transport row, which presses
@@ -438,6 +441,10 @@ function createPreviews(options: {
   const [seconds, setSeconds] = createSignal(0);
   const [failed, setFailed] = createSignal(false);
   const tracks = () => options.album().tracks ?? [];
+  const [localAlbum, setLocalAlbum] = createSignal('');
+  const [localFiles, setLocalFiles] = createSignal<File[]>([]);
+  const localAudio = () => localAlbum() === options.album().id && localFiles().length > 0;
+  const hasTrack = (index: number) => localAudio() ? Boolean(localFiles()[index]) : Boolean(tracks()[index]?.apple && options.album().appleMusic);
   let request = 0;
   let lastSelectionAt = -Infinity;
   let announcedPlaying = false;
@@ -453,7 +460,7 @@ function createPreviews(options: {
   const decoding = new Map<number, { promise: Promise<AudioBuffer | null>; abort: AbortController }>();
   let prefetchTimer = 0;
   const trim = (index: number) => {
-    const keep = new Set([index, previousTrack(index), nextTrack(index)]);
+    const keep = new Set(localAudio() ? [index] : [index, previousTrack(index), nextTrack(index)]);
     for (const key of buffers.keys()) if (!keep.has(key)) buffers.delete(key);
     for (const [key, task] of decoding) if (key !== index) {
       task.abort.abort();
@@ -473,18 +480,23 @@ function createPreviews(options: {
     const album = options.album();
     const apple = tracks()[index]?.apple;
     const collection = album.appleMusic;
-    if (!apple || !collection) return Promise.resolve(null);
+    const file = localAudio() ? localFiles()[index] : undefined;
+    if (!file && (!apple || !collection)) return Promise.resolve(null);
     const abort = new AbortController();
     const task = { abort, promise: Promise.resolve<AudioBuffer | null>(null) };
     task.promise = (async () => {
-      const urls = await loadPreviews(collection, album.appleMusicCountry).catch(() => null);
-      if (abort.signal.aborted) return null;
-      const url = urls?.get(apple);
-      if (!url) return null;
       const at = performance.now();
-      const response = await fetch(url, { signal: abort.signal });
-      if (!response.ok) return null;
-      const data = await response.arrayBuffer();
+      let data: ArrayBuffer;
+      if (file) data = await file.arrayBuffer();
+      else {
+        const urls = await loadPreviews(collection!, album.appleMusicCountry).catch(() => null);
+        if (abort.signal.aborted) return null;
+        const url = urls?.get(apple!);
+        if (!url) return null;
+        const response = await fetch(url, { signal: abort.signal });
+        if (!response.ok) return null;
+        data = await response.arrayBuffer();
+      }
       if (abort.signal.aborted) return null;
       // Give the press frame a chance to paint before allocating the decoded buffer.
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -502,7 +514,7 @@ function createPreviews(options: {
   }
   const prefetch = (index: number, selected: number, expected: PreviewState) => {
     window.clearTimeout(prefetchTimer);
-    if (index < 0) return;
+    if (index < 0 || localAudio()) return;
     prefetchTimer = window.setTimeout(() => {
       if (current() === selected && state() === expected) void decode(index);
     }, 200);
@@ -584,9 +596,7 @@ function createPreviews(options: {
   // on from where it paused. A track decoded ahead starts at once, within the press; otherwise it
   // is fetched and decoded first (loading). `pressed` is false when a track follows on its own.
   async function play(index: number, autoplay = true, pressed = true) {
-    const album = options.album();
-    const track = tracks()[index];
-    if (!track?.apple || !album.appleMusic) return;
+    if (!hasTrack(index)) return;
     diag.log(`play(${index}) autoplay=${autoplay} ready=${buffers.has(index)} state=${state()}`);
     const same = index === current() && state() !== 'stopped';
     if (autoplay && same && state() === 'playing') return pause();
@@ -653,9 +663,9 @@ function createPreviews(options: {
   // The browser or OS may still suspend the AudioContext independently.
 
   // The next track with a preview after `index`, or -1.
-  const nextTrack = (index: number) => tracks().findIndex((track, n) => n > index && track.apple);
+  const nextTrack = (index: number) => tracks().findIndex((_track, n) => n > index && hasTrack(n));
   // The last track with a preview before `index`, or -1.
-  const previousTrack = (index: number) => tracks().reduce((found, track, n) => (n < index && track.apple ? n : found), -1);
+  const previousTrack = (index: number) => tracks().reduce((found, _track, n) => (n < index && hasTrack(n) ? n : found), -1);
 
   // The player's buttons, as on a CD player. Play resumes, or starts the first track; pause holds
   // the track; next skips ahead; previous restarts the track after its first three seconds, and
@@ -704,7 +714,15 @@ function createPreviews(options: {
   return {
     current: () => (state() === 'stopped' ? -1 : current()),
     failed,
-    playable: () => Boolean(options.album().appleMusic) && nextTrack(-1) >= 0,
+    playable: () => nextTrack(-1) >= 0,
+    localAudio,
+    playing: () => state() === 'playing',
+    importAudio: (files: File[]) => {
+      stop();
+      setFailed(false);
+      setLocalAlbum(options.album().id);
+      setLocalFiles(files);
+    },
     toggle: () => {
       unlock();
       return current() >= 0 && state() !== 'stopped' ? play(current()) : play(nextTrack(-1));
@@ -836,15 +854,35 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   const [readerIndex, setReaderIndex] = createSignal(0);
   const [localScans, setLocalScans] = createSignal<string[]>([]);
   const [scanError, setScanError] = createSignal('');
-  let swipeStart = 0;
+  const [audioImportError, setAudioImportError] = createSignal('');
+  const [readerTurn, setReaderTurn] = createSignal<{old: string; direction: number} | null>(null);
+  let readerTimer = 0;
+  let swipeStart: number | null = null;
+  const importAlbumAudio = (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const files = Array.from(input.files ?? []).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const count = selected().tracks?.length ?? 0;
+    if (!count || files.length !== count) { setAudioImportError('Selecione as ' + count + ' faixas em arquivos separados, numeradas na ordem do CD.'); return; }
+    previews.importAudio(files);
+    setAudioImportError('');
+  };
   const readerPages = createMemo(() => {
     const a = selected();
     if (a.id === 'rush-2112' && localScans().length) return localScans();
     if (a.id === 'rush-2112') return [a.cover].filter((p): p is string => Boolean(p));
     return [a.cover, ...(a.bookletScans ?? []), a.bookletBack].filter((p): p is string => Boolean(p));
   });
-  const turnReader = (direction: number) => setReaderIndex(i => Math.max(0, Math.min(readerPages().length - 1, i + direction)));
-  const openReader = () => { setReaderIndex(0); setScanError(''); setReaderOpen(true); };
+  const turnReader = (direction: number) => {
+    const next = readerIndex() + direction;
+    if (readerTurn() || next < 0 || next >= readerPages().length) return;
+    const old = readerPages()[readerIndex()];
+    if (old && !reducedMotion) {
+      setReaderTurn({old, direction});
+      readerTimer = window.setTimeout(() => setReaderTurn(null), 440);
+    }
+    setReaderIndex(next);
+  };
+  const openReader = () => { clearTimeout(readerTimer); setReaderTurn(null); setReaderIndex(0); setScanError(''); setReaderOpen(true); };
   const importReaderScans = (event: Event) => {
     const input = event.currentTarget as HTMLInputElement;
     const files = Array.from(input.files ?? []).filter(file => file.type.startsWith('image/')).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -855,7 +893,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     setScanError('');
   };
   createEffect(() => { if (!seated()) setReaderOpen(false); });
-  onCleanup(() => localScans().forEach(url => URL.revokeObjectURL(url)));
+  onCleanup(() => { clearTimeout(readerTimer); localScans().forEach(url => URL.revokeObjectURL(url)); });
   let playButton!: HTMLButtonElement;
   // The track phones show under the transport row: on a change the old one fades out, then the new
   // one fades in, as the caption does.
@@ -1402,10 +1440,17 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
             <span class="reader-page-count">{readerIndex()+1} / {readerPages().length}</span>
             <button type="button" onClick={() => setReaderOpen(false)}>Fechar ×</button>
           </header>
-          <div class="reader-sheet" onPointerDown={e => { swipeStart = e.clientX; }} onPointerUp={e => { const dx = e.clientX - swipeStart; if (Math.abs(dx) > 35) turnReader(dx < 0 ? 1 : -1); }}>
-            <Show when={readerPages()[readerIndex()]} fallback={<p>Digitalização indisponível.</p>}>
-              <img src={readerPages()[readerIndex()]} alt={'Página ' + (readerIndex()+1)} draggable={false}/>
-            </Show>
+          <div class="reader-sheet" onPointerDown={e => { swipeStart = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerCancel={() => { swipeStart = null; }} onPointerUp={e => {
+            if (swipeStart === null) return;
+            const dx = e.clientX - swipeStart; swipeStart = null;
+            if (Math.abs(dx) > 35) turnReader(dx < 0 ? 1 : -1);
+          }}>
+            <div class="reader-paper">
+              <Show when={readerPages()[readerIndex()]} fallback={<p>Digitalização indisponível.</p>}>
+                <img src={readerPages()[readerIndex()]} alt={'Página ' + (readerIndex()+1)} draggable={false}/>
+              </Show>
+              <Show when={readerTurn()}>{turn => <img class="reader-flipping" classList={{'reader-flipping-back':turn().direction<0}} src={turn().old} alt="" draggable={false}/>}</Show>
+            </div>
           </div>
           <Show when={selected().id === 'rush-2112'}>
             <div class="reader-sources">
@@ -1416,12 +1461,20 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
               <Show when={scanError()}><span role="status">{scanError()}</span></Show>
             </div>
           </Show>
+          <div class="reader-audio-source">
+            <label class="reader-import">Carregar áudio do CD<input type="file" accept="audio/*,.flac,.m4a,.mp3,.wav,.ogg" multiple onChange={importAlbumAudio}/></label>
+            <span>{previews.localAudio() ? 'Áudio local · faixas completas' : 'Apple Music · prévias de 30 s'}</span>
+            <Show when={selected().spotify}><a href={spotifyLink()} target="_blank" rel="noopener">Spotify ↗</a></Show>
+            <Show when={selected().id !== 'rush-2112'}><a href={buyLink()} target="_blank" rel="noopener">CD ↗</a></Show>
+            <Show when={audioImportError()}><span role="status">{audioImportError()}</span></Show>
+            <Show when={previews.failed()}><span role="status">Não foi possível reproduzir esta faixa.</span></Show>
+          </div>
           <footer class="reader-transport">
             <button type="button" disabled={readerIndex() === 0} onClick={() => turnReader(-1)} aria-label="Página anterior">←</button>
             <div class="reader-audio">
               <button type="button" aria-label="Faixa anterior" disabled={!previews.playable()} onClick={() => previews.button('previous')}>|◀</button>
-              <button type="button" aria-label="Reproduzir" disabled={!previews.playable()} onClick={() => previews.button('play')}>▶</button>
-              <button type="button" aria-label="Pausar" disabled={!previews.playable()} onClick={() => previews.button('pause')}>Ⅱ</button>
+              <button type="button" aria-label="Reproduzir" disabled={!previews.playable() || previews.playing()} onClick={() => previews.button('play')}>▶</button>
+              <button type="button" aria-label="Pausar" disabled={!previews.playable() || !previews.playing()} onClick={() => previews.button('pause')}>Ⅱ</button>
               <button type="button" aria-label="Próxima faixa" disabled={!previews.playable()} onClick={() => previews.button('next')}>▶|</button>
               <span>{selected().tracks?.[previews.current()]?.title ?? 'Prévia musical'}</span>
             </div>
