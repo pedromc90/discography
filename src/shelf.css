@@ -13,3 +13,7 @@
 .shelf-stage.is-extracting .shelf-cd{pointer-events:none}
 .shelf-fallback{position:absolute;inset:12px;display:grid;align-content:start;gap:16px;color:#3b2d22}
 .shelf-fallback a{color:inherit}
+
+.shelf-scroll.is-extracting{overflow-y:hidden}
+.shelf-room{background:#f4f0e9}
+.shelf-stage canvas{touch-action:pan-y}

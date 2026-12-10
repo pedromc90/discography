@@ -5220,12 +5220,13 @@ export function createStoredCaseFactory(renderer: THREE.WebGLRenderer) {
   // A shelf uses no procedural tray normal map (the closed case hides the tray).
   const tray = new THREE.MeshStandardMaterial({color:C.trayColor,roughness:.55});
   const coverGeometry = new THREE.PlaneGeometry(C.bookletSize*MM,C.bookletSize*MM);
+  const spineGeometry = new THREE.PlaneGeometry(C.spineWidth*MM,C.insertHeight*MM);
   const env = new THREE.PMREMGenerator(renderer);
   const envSource = new THREE.CanvasTexture(makeEnvironmentCanvas());
   envSource.mapping = THREE.EquirectangularReflectionMapping;
   const environment = env.fromEquirectangular(envSource);
   env.dispose();envSource.dispose();
-  const models: {group:THREE.Group;material:THREE.MeshStandardMaterial;cover:THREE.MeshStandardMaterial;plastic:THREE.MeshPhysicalMaterial}[]=[];
+  const models: {group:THREE.Group;material:THREE.MeshStandardMaterial;cover:THREE.MeshStandardMaterial;spine:THREE.MeshBasicMaterial;plastic:THREE.MeshPhysicalMaterial}[]=[];
   let dead=false;
   const map=(canvas:HTMLCanvasElement)=>{
     // Stored cases never occupy the full screen. Keep shelf textures compact while the viewer
@@ -5238,6 +5239,31 @@ export function createStoredCaseFactory(renderer: THREE.WebGLRenderer) {
   const image=(url?:string)=>new Promise<HTMLImageElement|null>(resolve=>{
     if(!url){resolve(null);return;}const img=new Image();img.decoding='async';img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=url;
   });
+  // A visible printed face on the fore-edge, using the exact folded-insert UV strip.
+  // The closed tray/hinge can otherwise hide the folded paper from an edge-on camera.
+  function spineCanvas(album:Album,scan:HTMLImageElement|null,explicit:HTMLImageElement|null){
+    const canvas=document.createElement('canvas');canvas.width=96;canvas.height=1744;
+    const ctx=canvas.getContext('2d')!;
+    const ratio=scan?scan.naturalWidth/scan.naturalHeight:0;
+    const full=scan&&ratio>(C.insertWidth+C.insertWidth+2*C.spineWidth)/2/C.insertHeight&&ratio<1.48;
+    if(explicit){
+      ctx.drawImage(explicit,0,0,canvas.width,canvas.height);
+    }else if(full&&scan){
+      const strip=scan.naturalWidth*C.spineWidth/(C.insertWidth+2*C.spineWidth);
+      ctx.drawImage(scan,0,0,strip,scan.naturalHeight,0,0,canvas.width,canvas.height);
+    }else{
+      // No original spine available. Honest, legible typographic reconstruction; no fake catalogue data.
+      ctx.fillStyle=album.color||'#202020';ctx.fillRect(0,0,96,1744);
+      ctx.save();ctx.translate(48,872);ctx.rotate(Math.PI/2);
+      const title=album.artist.toUpperCase()+'   •   '+album.title.toUpperCase();
+      ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 67px Arial, sans-serif';
+      ctx.fillText(title,0,0,1640);ctx.restore();
+    }
+    return canvas;
+  }
+  function spineMap(canvas:HTMLCanvasElement){
+    const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=shared.anisotropy;return texture;
+  }
   function make(album:Album,changed:()=>void) {
     const group=new THREE.Group();
     const plastic=makeCasePlastic(shared,seedFrom(album.id));
@@ -5248,21 +5274,33 @@ export function createStoredCaseFactory(renderer: THREE.WebGLRenderer) {
     const lid=new THREE.Mesh(shared.geometries.lidShell,plastic);
     lid.position.x=CASE.hingeX*MM;
     group.add(new THREE.Mesh(shared.geometries.baseShell,plastic),new THREE.Mesh(shared.geometries.insert,material),new THREE.Mesh(shared.geometries.tray,tray),print,lid);
-    models.push({group,material,cover,plastic});
+    const spine=new THREE.MeshBasicMaterial({map:spineMap(spineCanvas(album,null,null)),color:0xffffff,toneMapped:false});
+    const edge=new THREE.Mesh(spineGeometry,spine);
+    // Positive x fore-edge, facing the viewer after the whole case rotates -90 degrees.
+    // Place the print at the clear side wall; the molded outer borders remain visible.
+    edge.rotation.y=Math.PI/2;
+    edge.position.set((C.caseWidth/2+.025)*MM,0,(CASE.insert+C.spineWidth/2)*MM);
+    group.add(edge);
+    models.push({group,material,cover,spine,plastic});
     // Request the real images only when this shelf row becomes visible.
     let loaded=false;
     group.userData.loadArtwork=()=>{
       if(loaded||dead)return;loaded=true;
-      void image(album.back).then(scan=>{if(dead||!scan)return;material.map?.dispose();material.map=map(makeInsertCanvas(album,scan));material.needsUpdate=true;changed();});
+      void Promise.all([image(album.back),image(album.spine)]).then(([scan,explicit])=>{
+        if(dead)return;
+        if(scan){material.map?.dispose();material.map=map(makeInsertCanvas(album,scan));material.needsUpdate=true;}
+        spine.map?.dispose();spine.map=spineMap(spineCanvas(album,scan,explicit));spine.needsUpdate=true;
+        changed();
+      });
       void image(album.coverSmall||album.cover).then(scan=>{if(dead||!scan)return;cover.map?.dispose();cover.map=map(makeSquareCanvas(scan));cover.needsUpdate=true;changed();});
     };
     return group;
   }
   function dispose(){
     dead=true;
-    models.forEach(({group,material,cover,plastic})=>{group.removeFromParent();material.map?.dispose();cover.map?.dispose();material.dispose();cover.dispose();plastic.dispose();});
+    models.forEach(({group,material,cover,spine,plastic})=>{group.removeFromParent();material.map?.dispose();cover.map?.dispose();spine.map?.dispose();material.dispose();cover.dispose();spine.dispose();plastic.dispose();});
     Object.values(shared.geometries).forEach(g=>g.dispose());Object.values(shared.materials).forEach(m=>m.dispose());Object.values(shared.textures).forEach(t=>t.dispose());
-    tray.dispose();coverGeometry.dispose();environment.dispose();
+    tray.dispose();coverGeometry.dispose();spineGeometry.dispose();environment.dispose();
   }
   return {make,dispose,environment:environment.texture,dimensions:{width:C.caseWidth*MM,height:C.caseHeight*MM,depth:C.caseDepth*MM}};
 }

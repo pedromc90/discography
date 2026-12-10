@@ -49,6 +49,8 @@ export interface AlbumConfig {
   coverSmall?: string;
   // Back insert, ideally with its spines.
   back?: string;
+  // Optional scanned spine, vertical and already cropped from the original insert.
+  spine?: string;
   // The booklet's back page, seen inside the open lid.
   bookletBack?: string;
   // Some archived booklet backs are the left or right panel of an outer spread.
@@ -161,6 +163,7 @@ export async function loadCollection(): Promise<Collection> {
         discSmall: resolve(album.discSmall),
         coverSmall: resolve(album.coverSmall),
         back: resolve(album.back),
+        spine: resolve(album.spine),
         bookletBack: resolve(album.bookletBack),
         bookletScans: album.bookletScans?.map((path) => resolve(path)!),
       };

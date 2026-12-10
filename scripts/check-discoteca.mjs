@@ -17,6 +17,14 @@ try{
    await page.locator('.shelf-cd').first().waitFor({timeout:60000});
    assert.equal(await page.locator('.shelf-cd').count(),2,'shelf contains both albums');
    assert.deepEqual(await page.locator('.shelf-cd').evaluateAll(nodes=>nodes.map(node=>node.dataset.album)),['rush-2112','its-blitz'],'alphabetical artist grouping');
+   // The cabinet must not react to pointer movement; all stored cases remain still.
+   await page.waitForTimeout(1500);
+   const before=await page.locator('.shelf-stage canvas').screenshot();
+   await page.mouse.move(width-8,8);
+   await page.waitForTimeout(300);
+   const after=await page.locator('.shelf-stage canvas').screenshot();
+   assert.ok(before.equals(after),'shelf image is stationary when the pointer moves');
+   await page.screenshot({path:'shelf-preview.png'});
    await page.locator('[data-album="'+id+'"]').click();
    await page.waitForURL('**/#/'+id,{timeout:60000});
    await wait(()=>window.scene?.ready&&!window.scene.viewBusy(),'selected case');
