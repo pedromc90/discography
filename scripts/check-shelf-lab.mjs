@@ -11,7 +11,7 @@ try {
   await page.waitForFunction(()=>window.scene?.ready&&!window.scene.viewBusy(),undefined,{timeout:150000});
   await page.evaluate(()=>window.__initialScene=window.scene);
   await page.waitForFunction(()=>document.querySelector('.discoteca-shelf-frame')?.dataset.atlasesReady==='true',undefined,{timeout:60000});
-  for(const [slug,id] of [['rush','rush-2112'],['blitz','its-blitz']]){
+  for(const [slug,id] of [['rush','rush-2112'],['blitz','its-blitz'],['close-to-the-edge','close-to-the-edge']]){
    await shelf.locator('.cd.'+slug).click();
    await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.getAttribute('data-physical-case')===slug,slug,{timeout:30000});
    await shelf.locator('.physical-shelf-case').waitFor({state:'visible',timeout:10000});

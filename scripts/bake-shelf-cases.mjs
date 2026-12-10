@@ -1,6 +1,6 @@
 // Bake the physical angles once, on CI, not on the user's tablet.
 import assert from 'node:assert/strict';
-import { mkdir,writeFile } from 'node:fs/promises';
+import { mkdir,writeFile,readFile,access } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 const base=process.env.DISCOTECA_URL||'http://127.0.0.1:5173/';
@@ -12,7 +12,10 @@ try {
  page.on('pageerror',e=>console.error('BAKE page error',e.message));
  await page.goto(base);
  await page.waitForFunction(()=>window.scene?.ready&&!window.scene.viewBusy()&&window.scene.cases.every(c=>c.artLoaded&&c.insertReady),undefined,{timeout:180000});
- for(const [slug,id] of [['rush','rush-2112'],['blitz','its-blitz']]){
+ const config=JSON.parse(await readFile('public/albums/collection.json','utf8'));
+ for(const {id} of config.albums){
+  const slug=id==='rush-2112'?'rush':id==='its-blitz'?'blitz':id;
+  try{await access(out+'/'+slug+'.webp');await access(out+'/'+slug+'-front.webp');continue;}catch{}
   const result=await page.evaluate(async({slug,id})=>{
    const preview=window.scene.createShelfCasePreview(420);
    const spine=document.querySelector('.discoteca-shelf-frame').shadowRoot.querySelector('.flight-'+slug+' .spine img');

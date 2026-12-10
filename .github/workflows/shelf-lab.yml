@@ -7,7 +7,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,6 +15,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Acquire source scans for Close to the Edge
+        run: node scripts/import-close-to-the-edge.mjs
       - run: npm run build
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install --with-deps chromium
@@ -28,13 +30,13 @@ jobs:
       - name: Save validated assets to the lab branch only
         if: github.ref == 'refs/heads/lab/shelf-v9'
         run: |
-          git add -f public/shelf-motion/*.webp
+          git add -f public/shelf-motion/*.webp public/albums/close-to-the-edge public/albums/collection.json
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "Discoteca Lab"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -m "Lab: validated baked physical jewel case motion assets"
+          git commit -m "Lab: validated Close to the Edge artwork and physical motion"
           git push origin HEAD:refs/heads/lab/shelf-v9
       - uses: actions/upload-artifact@v4
         with:
-          name: discoteca-shelf-lab-v11
+          name: discoteca-shelf-lab-v12
           path: dist

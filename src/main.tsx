@@ -12,6 +12,7 @@ import './style.css';
 import './shelf-integration.css';
 import shelfMarkup from './shelf-markup.html?raw';
 import { ShelfMotion } from './shelf-motion';
+import { prepareShelf, shelfSlug, sortedShelf } from './shelf-layout';
 
 const repository = 'https://github.com/dmtrbrl/discography';
 
@@ -1234,7 +1235,9 @@ function Gallery(props: { collection: Collection }) {
   let selectionRequest = 0;
   function clearFlight() { motion?.clear(); }
   let lastAlbum = link.album;
-  const allowed = new Set(['rush-2112', 'its-blitz'].filter(id => props.collection.albums.some(a => a.id === id)));
+  const entries = sortedShelf(props.collection.albums).map(a=>({slug:shelfSlug(a.id),id:a.id}));
+  const allowed = new Set(entries.map(a=>a.id));
+  const slugs = new Set(entries.map(a=>a.slug));
   function selectShelfState(state: string) {
     if (!cabinet) return;
     const request = ++selectionRequest;
@@ -1244,7 +1247,7 @@ function Gallery(props: { collection: Collection }) {
       shelfHost.dataset.shelfState = state;
       motion?.start(state);
     };
-    if (state === 'rush' || state === 'blitz') {
+    if (slugs.has(state)) {
       // The atlas is normally already decoded. Never switch representations halfway through a flight.
       if (motion?.isLoading(state)) {
         shelfHost.setAttribute('aria-busy','true');
@@ -1273,7 +1276,7 @@ function Gallery(props: { collection: Collection }) {
     const album = lastAlbum && allowed.has(lastAlbum) ? lastAlbum : current;
     setShelfVisible(true);
     if (allowed.has(album)) {
-      const slug = album === 'rush-2112' ? 'rush' : 'blitz';
+      const slug = shelfSlug(album);
       // A class change does not depend on iframe visibility, fragment navigation, or history.
       selectShelfState('return-' + slug);
     } else selectShelfState('idle');
@@ -1281,6 +1284,7 @@ function Gallery(props: { collection: Collection }) {
   onMount(() => {
     cabinet = shelfHost.attachShadow({mode:'open'});
     const parsed = new DOMParser().parseFromString(shelfMarkup, 'text/html');
+    prepareShelf(parsed,props.collection.albums);
     const stylesheet = document.createElement('style');
     stylesheet.textContent = (parsed.querySelector('style')?.textContent ?? '')
       .replaceAll(':target', '.active')
@@ -1297,7 +1301,7 @@ function Gallery(props: { collection: Collection }) {
       if (src?.startsWith('./albums/')) img.src = new URL(import.meta.env.BASE_URL + src.slice(2), window.location.href).href;
     }
     const shelf = cabinet.querySelector<HTMLElement>('.shelf');
-    if (shelf) motion = new ShelfMotion(shelfHost,cabinet,shelf);
+    if (shelf) motion = new ShelfMotion(shelfHost,cabinet,shelf,entries.map(e=>e.slug));
     cabinet.addEventListener('click', event => {
       const a = event.composedPath().find(node => node instanceof HTMLAnchorElement) as HTMLAnchorElement | undefined;
       if (!a) return;
@@ -1310,7 +1314,7 @@ function Gallery(props: { collection: Collection }) {
       const e = event as AnimationEvent;
       if (e.animationName !== 'put-back') return;
       const state = shelfHost.dataset.shelfState;
-      if (state !== 'return-rush' && state !== 'return-blitz') return;
+      if (!state?.startsWith('return-') || !slugs.has(state.slice(7))) return;
       shelfHost.dataset.returned = state.slice(7);
       selectShelfState('idle');
     });

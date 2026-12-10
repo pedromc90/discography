@@ -2,7 +2,7 @@
 // Angle frames are generated from the reader's own moulded geometry and
 // plastic shader by scripts/bake-shelf-cases.mjs. No network, texture upload,
 // shader compilation or layout measurement happens during a flight.
-type Slug = 'rush' | 'blitz';
+type Slug = string;
 type Atlas = { image: HTMLImageElement; front: HTMLImageElement };
 const WIDTH=420, HEIGHT=370, COLS=7, COUNT=49, CLEARANCE=1.08;
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
@@ -35,20 +35,20 @@ export class ShelfMotion {
   private state='idle';
   private redraw:(()=>void)|undefined;
   private disposed=false;
-  constructor(private host:HTMLElement,private root:ShadowRoot,private shelf:HTMLElement) {
+  constructor(private host:HTMLElement,private root:ShadowRoot,private shelf:HTMLElement,private slugs:string[]) {
     this.canvas.className='physical-shelf-case';
     this.canvas.setAttribute('aria-hidden','true');
     Object.assign(this.canvas.style,{position:'absolute',left:'0',top:'0',zIndex:'4',pointerEvents:'none',display:'none',transformOrigin:'center center',willChange:'transform',contain:'layout paint'});
     shelf.append(this.canvas);
     this.resizeObserver=new ResizeObserver(()=>this.redraw?.());
     this.resizeObserver.observe(shelf);
-    for(const slug of ['rush','blitz'] as const) {
+    for(const slug of this.slugs) {
       this.pending[slug]=Promise.all([loadImage(slug+'.webp'),loadImage(slug+'-front.webp')]).then(([image,front])=>{
         if(image.naturalWidth!==WIDTH*COLS||image.naturalHeight!==HEIGHT*COLS)throw Error('Unexpected shelf atlas size');
         if(!this.disposed)this.atlas[slug]={image,front};
       }).catch(()=>{ /* The existing single CSS case remains a fallback on asset failure. */ }).finally(()=>{
         delete this.pending[slug];
-        if(!this.disposed&&this.atlas.rush&&this.atlas.blitz)this.host.dataset.atlasesReady='true';
+        if(!this.disposed&&this.slugs.every(slug=>this.atlas[slug]))this.host.dataset.atlasesReady='true';
       });
     }
   }
@@ -69,8 +69,9 @@ export class ShelfMotion {
     this.clear();
     this.state=state;
     const slug=state.replace('return-','');
-    if(slug!=='rush'&&slug!=='blitz')return;
+    if(!this.slugs.includes(slug))return;
     const atlas=this.atlas[slug],ctx=this.ctx;
+    const slot=this.slugs.indexOf(slug);
     const flight=this.root.querySelector<HTMLElement>('.flight-'+slug);
     if(!atlas||!ctx||!flight)return;
     const reverse=state.startsWith('return-');
@@ -85,7 +86,7 @@ export class ShelfMotion {
     const paint=(t:number,done:boolean) => {
       const p=clamp(t),first=p<=.22;
       const q=ease(first?p/.22:(p-.22)/.78);
-      const origin=H*(slug==='rush'?.06060606:.09926855);
+      const origin=H*((6.060606+slot*3.866249)/100);
       const midway=origin+H*.04012539;
       const x=first?mix(origin,midway,q):mix(midway,W*.5,q);
       const top=H*(first?mix(.06374086,.0435,q):mix(.0435,.29,q));

@@ -148,6 +148,52 @@
         "physicalBooklet": "https://www.discogs.com/release/6386980",
         "bookletFormat": "12 printed pages, including front and back; five complete interior two-page scans split by the viewer. Stapled booklet (two staples visible at the centre spread) from the 2009 European single-CD jewel case, Polydor 1799713. Interiors are paper scans stored at half the archive resolution; no official digital booklet was found."
       }
+    },
+    {
+      "id": "close-to-the-edge",
+      "artist": "Yes",
+      "title": "Close to the Edge",
+      "year": "1972",
+      "kind": "Studio album",
+      "cover": "cover.webp",
+      "coverSmall": "cover-small.webp",
+      "disc": "disc.webp",
+      "discSmall": "disc-small.webp",
+      "back": "back.webp",
+      "bookletBack": "booklet-back.webp",
+      "bookletScans": [
+        "booklet/02.webp",
+        "booklet/03.webp",
+        "booklet/04.webp"
+      ],
+      "bookletFit": "contain",
+      "bookletPartial": true,
+      "color": "#183a26",
+      "accent": "#a3b67c",
+      "motif": "waves",
+      "spotify": "252LyflX4wUeISSzgL392F",
+      "tracks": [
+        {
+          "title": "Close to the Edge",
+          "length": 1118
+        },
+        {
+          "title": "And You and I",
+          "length": 608
+        },
+        {
+          "title": "Siberian Khatru",
+          "length": 535
+        }
+      ],
+      "musicbrainz": {
+        "releaseGroup": "5a59b948-1961-32ff-80d9-e970c7d4ebe9",
+        "release": "1725216e-1939-426d-9fa6-521b1ce8acfc"
+      },
+      "sources": {
+        "artwork": "https://musicbrainz.org/release/1725216e-1939-426d-9fa6-521b1ce8acfc/cover-art",
+        "bookletFormat": "Original European 1994 CD scans, archive ordering provisional; no invented pages."
+      }
     }
   ]
 }
