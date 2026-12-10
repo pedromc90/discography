@@ -17,9 +17,10 @@ try {
    assert.equal(await page.evaluate(()=>window.scene===window.__initialScene),true,'reader instance unchanged');
    assert.equal(page.context().pages().length,1,'no new tab');
    await page.locator('.shelf-return-button').click();
-   await shelf.locator('.flight-'+slug).waitFor({state:'visible',timeout:5000});
-   await page.waitForTimeout(1500);
+   await shelf.locator('html[data-returned="'+slug+'"]').waitFor({state:'attached',timeout:30000});
+   await shelf.locator('.cd.'+slug).waitFor({state:'visible',timeout:10000});
    assert.ok(await shelf.locator('.cd.'+slug).isVisible(),'returned to shelf');
+   assert.equal(await page.evaluate(()=>window.scene===window.__initialScene),true,'reader still mounted after return');
   }
   assert.deepEqual(errors,[]);
   console.log('PASS shelf integration',width,height);

@@ -59,6 +59,18 @@ main{position:relative;width:100%;height:100vh;height:100dvh;max-width:none;marg
   const match=href.match(/#\/(rush-2112|its-blitz)\/open$/);
   if(match){e.preventDefault();parent.postMessage({type:'discoteca:open',album:match[1]},origin);}
  });
+ // Restore the photographed case only after the actual reverse motion ends.
+ // Reset the fragment so repeated returns always start a fresh animation.
+ document.addEventListener('animationend',function(e){
+  if(e.animationName!=='put-back')return;
+  const match=location.hash.match(/^#return-(rush|blitz)$/);
+  if(!match||!e.target.classList.contains('flight-'+match[1]))return;
+  document.documentElement.dataset.returned=match[1];
+  location.replace('#idle');
+ });
+ document.addEventListener('animationstart',function(e){
+  if(e.animationName==='put-back')document.documentElement.removeAttribute('data-returned');
+ });
  window.addEventListener('message',function(e){
   if(e.source!==parent||e.origin!==origin)return;
   if(e.data?.type==='discoteca:return'&&Object.hasOwn(ids,e.data.album)){

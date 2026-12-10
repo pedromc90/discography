@@ -1247,7 +1247,15 @@ function Gallery(props: { collection: Collection }) {
     const album = lastAlbum && allowed.has(lastAlbum) ? lastAlbum : current;
     setShelfVisible(true);
     if (allowed.has(album)) {
-      requestAnimationFrame(() => shelfFrame?.contentWindow?.postMessage({ type: 'discoteca:return', album }, window.location.origin));
+      // The cabinet is same-origin. Reveal it before starting the CSS animation;
+      // background frames may suspend animation while the reader is visible.
+      const slug = album === 'rush-2112' ? 'rush' : 'blitz';
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!shelfVisible() || !shelfFrame?.contentWindow) return;
+        const frame = shelfFrame.contentWindow;
+        frame.document.documentElement.removeAttribute('data-returned');
+        frame.location.replace('#return-' + slug);
+      }));
     }
   }
   function onShelfMessage(event: MessageEvent) {
