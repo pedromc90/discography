@@ -1,5 +1,5 @@
 {
-  "name": "Ten favorite albums",
+  "name": "Discoteca",
   "theme": {
     "background": "#ebe3d4",
     "backgroundCenter": "#f6f0e5",
@@ -7,6 +7,58 @@
     "ink": "#252521"
   },
   "albums": [
+    {
+      "id": "rush-2112",
+      "artist": "Rush",
+      "title": "2112",
+      "year": "1976",
+      "kind": "Studio album",
+      "cover": "",
+      "color": "#171b29",
+      "accent": "#c33540",
+      "motif": "rings",
+      "bookletPageCount": 8,
+      "bookletFit": "contain",
+      "appleMusic": 1445876680,
+      "appleMusicCountry": "us",
+      "spotify": "6084R9tVaGpB9yefy7ObuQ",
+      "tracks": [
+        {
+          "title": "2112",
+          "length": 1233,
+          "apple": 1445877164
+        },
+        {
+          "title": "A Passage to Bangkok",
+          "length": 214
+        },
+        {
+          "title": "The Twilight Zone",
+          "length": 199
+        },
+        {
+          "title": "Lessons",
+          "length": 231
+        },
+        {
+          "title": "Tears",
+          "length": 211
+        },
+        {
+          "title": "Something for Nothing",
+          "length": 240
+        }
+      ],
+      "musicbrainz": {
+        "releaseGroup": "9243ac59-9390-37e1-abee-fcf31fb8035f",
+        "release": "800fea67-8a4a-48a0-bffb-07181549d2df"
+      },
+      "sources": {
+        "official": "https://www.rush.com/albums/2112/",
+        "booklet": "https://musicbrainz.org/release/800fea67-8a4a-48a0-bffb-07181549d2df/cover-art",
+        "bookletFormat": "Prototype: generated fallback artwork, not original CD scans."
+      }
+    },
     {
       "id": "its-blitz",
       "title": "It’s Blitz!",
