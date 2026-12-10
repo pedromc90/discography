@@ -869,6 +869,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   // Independent reader overlay: keep the physical disc seated and the preview engine active.
   const [spotifyOpen, setSpotifyOpen] = createSignal(false);
   const [readerOpen, setReaderOpen] = createSignal(false);
+  // Spotify runs in its own official app or web player; no streaming SDK or credentials.
   const openSpotify = () => { previews.stop(); setReaderOpen(false); setSpotifyOpen(true); };
   createEffect(() => { if (!seated()) setSpotifyOpen(false); });
   const [readerIndex, setReaderIndex] = createSignal(0);
@@ -1443,8 +1444,8 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
               inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>Apple</a>
           </Show>
           <Show when={selected().spotify}>
-            <button class="case-action store-link" type="button" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} onClick={openSpotify}
-              inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>Spotify</button>
+            <a class="case-action store-link" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} href={spotifyLink()} target="_blank" rel="noopener" onClick={openSpotify}
+              inert={seated() && !pointer().bookletOut ? undefined : true} {...cursor.button}>Spotify ↗</a>
           </Show>
         </span>
         <button class="album-arrow is-prev" ref={prevArrow} classList={{ 'is-shown': browsing() || pageArrows(), 'has-bubble': canBubble }} type="button"
@@ -1470,9 +1471,12 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
         <a class="corner-button github-link is-shown" href="https://cygnus-x1.net/links/rush/albums-2112.php" target="_blank" rel="noopener">Letras ↗</a>
       </Show>
       <Show when={spotifyOpen() && selected().spotify}>
-        <aside class="spotify-dock" aria-label="Player oficial Spotify">
-          <div class="spotify-dock-head"><a href={spotifyLink()} target="_blank" rel="noopener">Abrir no Spotify ↗</a><button type="button" onClick={() => setSpotifyOpen(false)} aria-label="Fechar Spotify">×</button></div>
-          <iframe title="Spotify — álbum" src={`https://open.spotify.com/embed/album/${selected().spotify}`} width="100%" height="152" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="eager" />
+        <aside class="spotify-dock" aria-label="Audição externa no Spotify">
+          <div class="spotify-dock-head"><span>Spotify · reprodução externa</span><button type="button" onClick={() => setSpotifyOpen(false)} aria-label="Voltar aos controles de prévias">×</button></div>
+          <div style={{"font-size":"12px",padding:"4px 6px","line-height":"1.4"}}>
+            Abra o álbum no aplicativo oficial, dê play e volte à Discoteca para folhear. O áudio é controlado no Spotify.
+            <p style={{margin:"6px 0 0"}}><a href={spotifyLink()} target="_blank" rel="noopener" style={{color:"inherit"}}>Abrir álbum no Spotify ↗</a></p>
+          </div>
         </aside>
       </Show>
       <Show when={readerOpen()}>
@@ -1507,7 +1511,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
           <div class="reader-audio-source">
             <label class="reader-import">Carregar áudio do CD<input type="file" accept="audio/*,.flac,.m4a,.mp3,.wav,.ogg" multiple onChange={importAlbumAudio}/></label>
             <span>{previews.localAudio() ? 'Áudio local · faixas completas' : 'Apple Music · prévias de 30 s'}</span>
-            <Show when={selected().spotify}><button type="button" onClick={openSpotify}>Spotify</button></Show>
+            <Show when={selected().spotify}><a href={spotifyLink()} target="_blank" rel="noopener" onClick={openSpotify}>Spotify ↗</a></Show>
             <Show when={selected().id !== 'rush-2112'}><a href={buyLink()} target="_blank" rel="noopener">CD ↗</a></Show>
             <Show when={audioImportError()}><span role="status">{audioImportError()}</span></Show>
             <Show when={previews.failed()}><span role="status">Não foi possível reproduzir esta faixa.</span></Show>
