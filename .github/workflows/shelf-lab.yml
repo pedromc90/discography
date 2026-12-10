@@ -1,7 +1,7 @@
 name: Shelf lab integration
 on:
   push:
-    branches: [lab/shelf-v9]
+    branches: [lab/shelf-v14]
 permissions:
   contents: write
 jobs:
@@ -17,6 +17,12 @@ jobs:
       - run: npm ci
       - name: Acquire source scans for Close to the Edge
         run: node scripts/import-close-to-the-edge.mjs
+      - name: Neural super-resolution of every booklet page
+        run: |
+          python -m pip install --disable-pip-version-check opencv-contrib-python-headless==4.12.0.88
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/Saafke/FSRCNN_Tensorflow/master/models/FSRCNN_x2.pb -o /tmp/FSRCNN_x2.pb
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/Saafke/FSRCNN_Tensorflow/master/models/FSRCNN_x4.pb -o /tmp/FSRCNN_x4.pb
+          python scripts/upscale-yes-booklet.py
       - run: npm run build
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install --with-deps chromium
@@ -28,15 +34,15 @@ jobs:
           node scripts/check-shelf-lab.mjs
           npm run build
       - name: Save validated assets to the lab branch only
-        if: github.ref == 'refs/heads/lab/shelf-v9'
+        if: github.ref == 'refs/heads/lab/shelf-v14'
         run: |
           git add -f public/shelf-motion/*.webp public/albums/close-to-the-edge public/albums/collection.json
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "Discoteca Lab"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -m "Lab: validated Close to the Edge artwork and physical motion"
+          git commit -m "Lab: validated neural 4K booklet pages and corrected photographic spine"
           git push origin HEAD:refs/heads/lab/shelf-v9
       - uses: actions/upload-artifact@v4
         with:
-          name: discoteca-shelf-lab-v12
+          name: discoteca-shelf-lab-v14
           path: dist

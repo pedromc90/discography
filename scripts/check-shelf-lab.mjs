@@ -36,7 +36,7 @@ try {
     await reader.waitFor({state:'visible'});
     await reader.getByRole('button',{name:'Ampliar zoom'}).click();
     await reader.locator('.reader-sheet.is-zoomed').waitFor({state:'visible'});
-    assert.equal(await reader.locator('.reader-paper>img').first().evaluate(async img=>{await img.decode();return img.naturalWidth>0;}),true);
+    assert.equal(await reader.locator('.reader-paper>img').first().evaluate(async img=>{await img.decode();return Math.max(img.naturalWidth,img.naturalHeight)===4096;}),true);
     await reader.getByRole('button',{name:'Fechar ×'}).click();
     await page.evaluate(()=>window.scene.closeBooklet());
     await page.waitForFunction(()=>!window.scene.viewBusy(),undefined,{timeout:150000});

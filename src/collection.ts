@@ -53,6 +53,7 @@ export interface AlbumConfig {
   bookletBackCrop?: 'left' | 'right';
   // Archived interior booklet scans; spreads are split into pages when the booklet opens.
   bookletScans?: string[];
+  bookletHD?: string[];
   // Keep each complete scanned panel when artwork crosses a spread's centre.
   bookletFit?: 'cover' | 'contain';
   // Printed sides, including covers, known without downloading/decoding the interior scans.
@@ -161,6 +162,7 @@ export async function loadCollection(): Promise<Collection> {
         back: resolve(album.back),
         bookletBack: resolve(album.bookletBack),
         bookletScans: album.bookletScans?.map((path) => resolve(path)!),
+        bookletHD: album.bookletHD?.map((path) => resolve(path)!),
       };
     }),
   };

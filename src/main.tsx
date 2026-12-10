@@ -521,6 +521,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   const readerPages = createMemo(() => {
     const a = selected();
     if (a.id === 'rush-2112' && localScans().length) return localScans();
+    if (a.bookletHD?.length) return a.bookletHD;
     if (a.id === 'rush-2112') return [a.cover, ...(a.bookletScans ?? []), a.bookletBack].filter((p): p is string => Boolean(p));
     return [a.cover, ...(a.bookletScans ?? []), a.bookletBack].filter((p): p is string => Boolean(p));
   });
@@ -534,7 +535,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     }
     setReaderZoom(1);setReaderIndex(next);
   };
-  const openReader = () => { setReaderZoom(1);clearTimeout(readerTimer); setReaderTurn(null); setReaderIndex(0); setScanError(''); setReaderOpen(true); };
+  const openReader = () => { setReaderZoom(1);clearTimeout(readerTimer); setReaderTurn(null); setReaderIndex(bookletOpen() && selected().bookletHD?.length ? Math.min(bookletPage().first,selected().bookletHD!.length-1) : 0); setScanError(''); setReaderOpen(true); };
   const importReaderScans = (event: Event) => {
     const input = event.currentTarget as HTMLInputElement;
     const files = Array.from(input.files ?? []).filter(file => file.type.startsWith('image/')).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
