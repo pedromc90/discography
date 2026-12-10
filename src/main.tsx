@@ -423,8 +423,7 @@ function createPreviews(options: {
       }
       context = new AudioContext();
       const made = context;
-      // Suspended by the system (a call on a phone, the page hidden), the music is paused, as
-      // it is when the tab is left (onVisibility).
+      // If the OS actually suspends audio (e.g. an interruption), reflect that in the player.
       made.addEventListener('statechange', () => { diag.log(`audio context ${made.state}`); if (made.state !== 'running') pause(); });
     }
     if (context.state !== 'running' && !resumePending) {
@@ -650,10 +649,8 @@ function createPreviews(options: {
     options.onDisplay(index + 1, 0);
   };
 
-  // Leaving the tab (or the app, on a phone) pauses the music, and the disc brakes with it; it
-  // stays paused until Play, as a CD player would.
-  const onVisibility = () => { if (document.hidden) pause(); };
-  document.addEventListener('visibilitychange', onVisibility);
+  // Do not pause on tab changes: listeners may read the artist's lyrics in another tab.
+  // The browser or OS may still suspend the AudioContext independently.
 
   // The next track with a preview after `index`, or -1.
   const nextTrack = (index: number) => tracks().findIndex((track, n) => n > index && track.apple);
@@ -693,7 +690,6 @@ function createPreviews(options: {
     if (!shown) stop();
   }, { defer: true }));
   onCleanup(() => {
-    document.removeEventListener('visibilitychange', onVisibility);
     request++;
     stopSource();
     cancelDecoding();
