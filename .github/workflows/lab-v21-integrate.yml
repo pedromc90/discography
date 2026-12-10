@@ -1,7 +1,7 @@
 name: Lab v21 - Integrate visually reviewed Marillion CD
 on:
   push:
-    branches: [lab/shelf-v20-script-for-a-jesters-tear]
+    branches: [lab/shelf-v21-script-for-a-jesters-tear]
     paths: ['.github/workflows/lab-v21-integrate.yml']
 concurrency:
   group: lab-v21-integration
@@ -47,7 +47,7 @@ jobs:
           await mkdir(root+'/booklet-preview',{recursive:true});
           for(const f of album.bookletHD){
             const m=await sharp(root+'/'+f).metadata();assert.equal(m.width,4096);assert.equal(m.height,4096);
-            await sharp(root+'/'+f).resize(1536,1536,{kernel:'lanczos3'}).sharpen({sigma:.85,m1:.25,m2:1.8,x1:2,y2:8,y3:12}).webp({quality:94}).toFile(root+'/booklet-preview/'+f.split('/').at(-1));
+            const preview=await sharp(root+'/booklet-preview/'+f.split('/').at(-1)).metadata();assert.equal(preview.width,1536);assert.equal(preview.height,1536);
           }
           const proof=JSON.parse(await readFile(root+'/source-review.json','utf8'));
           proof.status='Visually approved: individual photographic spine, cover, disc, back and all eight booklet pages; runtime validation required.';
@@ -116,7 +116,7 @@ jobs:
           git add -f public/albums/script-for-a-jesters-tear public/albums/collection.json public/shelf-motion/script-for-a-jesters-tear.webp public/shelf-motion/script-for-a-jesters-tear-front.webp
           git diff --cached --stat
           git commit -m "Lab v21: visually reviewed Script for a Jester's Tear, full 8-page booklet and tested physical motion"
-          git push origin HEAD:lab/shelf-v20-script-for-a-jesters-tear
+          git push origin HEAD:lab/shelf-v21-script-for-a-jesters-tear
       - uses: actions/upload-artifact@v4
         if: always()
         with:
