@@ -5,6 +5,7 @@ on:
     paths: [.github/workflows/lab-v21-discover.yml]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: lab-v21-source-discovery
   cancel-in-progress: false
@@ -14,6 +15,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: script-for-a-jesters-tear-source-discovery
+          run-id: 48608138498
+          github-token: ${{ github.token }}
+          path: source-discovery
       - name: Query MusicBrainz and Cover Art Archive
         run: |
           mkdir -p source-discovery
@@ -29,11 +36,19 @@ jobs:
                       if i==2: raise
                       time.sleep(2**i)
           q=urllib.parse.urlencode({'query':'release:"Script for a Jester\'s Tear" AND artist:Marillion AND format:CD','fmt':'json','limit':100})
-          data=get('https://musicbrainz.org/ws/2/release/?'+q)
+          data=json.loads((root/'releases.json').read_text())
+          print('Saved search results:',len(data.get('releases',[])),flush=True)
+          if not data.get('releases'):
+              data=get('https://musicbrainz.org/ws/2/release/?'+urllib.parse.urlencode({'query':'release:Script for a Jester AND artist:Marillion','fmt':'json','limit':100}))
           (root/'releases.json').write_text(json.dumps(data,indent=2))
           rows=[]
-          for r in data.get('releases',[]):
-              if r.get('score',0)<90 or not r.get('cover-art-archive',{}).get('artwork'): continue
+          candidates={r['id']:r for r in data.get('releases',[]) if 'jester' in r.get('title','').lower() and 'script' in r.get('title','').lower()}
+          for rid in ['c1c5b794-e525-4005-9dc2-6178803630ce','cb9e4cd8-fae4-4364-b430-b47ff3caa23e']:
+              if rid not in candidates:
+                  candidates[rid]=get('https://musicbrainz.org/ws/2/release/'+rid+'?inc=recordings+labels&fmt=json')
+                  time.sleep(1)
+          for r in candidates.values():
+              print('Checking',r['id'],r.get('title'),r.get('score'),flush=True)
               try:
                   a=get('https://coverartarchive.org/release/'+r['id'])
                   (root/(r['id']+'.json')).write_text(json.dumps(a,indent=2))
@@ -48,6 +63,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: script-for-a-jesters-tear-source-discovery
+          name: script-for-a-jesters-tear-source-discovery-recovery
           path: source-discovery
           retention-days: 14
