@@ -1,46 +1,15 @@
-/* A cabinet in warm walnut. The shelf is DOM/CSS, not a second WebGL scene. */
-.shelf-room {
-  position:fixed; inset:0; overflow:auto; overscroll-behavior:contain; touch-action:pan-y;
-  background:radial-gradient(ellipse at 50% 0%, #f3ede3 0%, #e6d9c8 75%, #d6c5b0 100%);
-  color:#30271f; padding: max(28px,calc(var(--safe-top) + 16px)) max(20px,calc(var(--safe-right) + 12px)) max(24px,calc(var(--safe-bottom) + 12px)) max(20px,calc(var(--safe-left) + 12px));
-  box-sizing:border-box;
-}
-.shelf-masthead,.shelf-intro,.shelf-cabinet,.shelf-footer{max-width:1120px;margin-inline:auto}
-.shelf-masthead{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:6px 0 24px}
-.shelf-kicker{font:500 10px/1.3 'DM Mono',monospace;letter-spacing:.16em;color:#78634e}
-.shelf-masthead h1{font:400 clamp(47px,7vw,76px)/.97 'Instrument Serif',Georgia,serif;letter-spacing:-.045em;margin:8px 0 0}
-.shelf-count{font:400 14px/1.4 'DM Sans',sans-serif;text-align:right;color:#6a5847;white-space:nowrap}
-.shelf-count strong{font:400 32px/1 'Instrument Serif',Georgia,serif;color:#30271f}
-.shelf-count span{display:block;font-size:11px}
-.shelf-intro{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 12px;font-size:12px;color:#77624e}
-.shelf-intro span:first-child{font-weight:500;color:#3b2d22;font-size:14px}
-.shelf-cabinet{
-  --wood: repeating-linear-gradient(2deg,#ffffff00 0 5px,#ffffff06 6px 7px,#180b050b 9px 11px,#ffffff00 12px 21px),linear-gradient(90deg,#55301e,#8b5635 23%,#714329 46%,#8b5736 67%,#56311f);
-  box-sizing:border-box;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start;gap:12px;
-  padding:12px;border:1px solid #4c2819;border-radius:4px;background:var(--wood);
-  box-shadow:0 25px 45px -28px #3d1d0eb3,0 4px 10px #5c341c55,inset 0 1px 0 #c58b5d,inset 0 -3px 7px #442414;
-}
-.shelf-compartment{min-width:0;position:relative;border:1px solid #361e14;box-shadow:inset 0 0 9px #2c180f75;background:#4a2d1c}
-.shelf-plaque{height:36px;box-sizing:border-box;padding:0 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #25150e;background:linear-gradient(180deg,#794d31,#57351f);color:#f2debf;text-shadow:0 1px 1px #24160d;font:400 14px/1.1 'DM Sans',sans-serif}
-.shelf-plaque small{color:#d8b896;font:400 10px 'DM Mono',monospace;white-space:nowrap}
-.shelf-bay{position:relative;min-height:196px;padding:24px 16px 0;box-sizing:border-box;background:repeating-linear-gradient(1deg,#0000 0 11px,#00000010 12px 14px,#0000 15px 24px),radial-gradient(ellipse at 50% 10%,#72503a,#3d271b 90%);box-shadow:inset 6px 0 12px #21130b70,inset -5px 0 10px #21130b80,inset 0 12px 14px #21130b60}
-.shelf-spines{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0;min-height:172px;align-content:flex-end;row-gap:16px}
-.shelf-cd{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;width:31px;flex:0 0 31px;height:172px;border:1px solid #090909aa;border-top-color:#f4eee277;border-left-color:#d4d4d480;border-right-color:#0e0e0ed0;border-radius:2px 2px 1px 1px;padding:5px 2px 6px;box-sizing:border-box;color:#f7f4ee;text-shadow:0 1px 2px #000;background:linear-gradient(90deg,#ffffff34 0%,#ffffff0a 15%,transparent 26%,transparent 76%,#00000042 92%,#ffffff20 100%),var(--cd-color);box-shadow:2px 0 2px #0006,0 3px 4px #160b0790;cursor:pointer;transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s,opacity .2s;touch-action:manipulation}
-.shelf-cd:hover,.shelf-cd:focus-visible{z-index:2;transform:translateY(-9px);box-shadow:4px 8px 10px #1f100ca0;outline:none}
-.shelf-cd:focus-visible{outline:2px solid #f4d396;outline-offset:2px}
-.shelf-cd.is-pulled{opacity:0}
-.shelf-cd-stripe{width:100%;height:8px;flex:none;background:var(--cd-accent);box-shadow:0 1px 0 #0005;margin-bottom:7px}
-.shelf-cd-title{writing-mode:vertical-rl;text-orientation:mixed;font:500 11px/1.15 'DM Sans',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0;flex:1;max-height:132px}
-.shelf-cd-year{writing-mode:vertical-rl;font:400 8px/1 'DM Mono',monospace;color:#f2e9da;flex:none;margin-top:5px}
-.shelf-board{height:15px;background:var(--wood);border-top:2px solid #b58454;border-bottom:2px solid #492916;box-shadow:0 4px 7px #1a0c07a0}
-.shelf-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:19px 0;color:#7b6654;font-size:12px}
-.shelf-footer a{color:inherit;text-underline-offset:3px}
-.shelf-flight-shade{position:fixed;inset:0;pointer-events:none;background:#e8dcc8a6;animation:shelfShade .62s ease both;z-index:7}
-@keyframes shelfShade{from{opacity:0}to{opacity:1}}
-.shelf-flight{position:fixed;z-index:8;pointer-events:none;transform-style:preserve-3d;box-shadow:0 20px 35px #2e1a0c3b}
-.shelf-flight[hidden]{display:none}
-.shelf-flight-front{position:absolute;inset:0;border:1px solid #b9b4a9;box-shadow:inset 0 0 0 3px #ffffff2d;transform:translateZ(calc(var(--flight-thickness) / 2));overflow:hidden;border-radius:2px;backface-visibility:hidden}
-.shelf-flight-front img{width:100%;height:100%;object-fit:contain;display:block}
-.shelf-flight-spine{position:absolute;top:0;bottom:0;right:100%;width:var(--flight-thickness);transform-origin:right center;transform:translateZ(calc(var(--flight-thickness) / 2)) rotateY(-90deg);background:linear-gradient(90deg,#ffffff30,#00000030),var(--flight-color);color:#eee;writing-mode:vertical-rl;font:500 12px 'DM Sans',sans-serif;text-align:center;border:1px solid #ffffff40;box-sizing:border-box}
-@media(max-width:680px){.shelf-room{padding-inline:16px}.shelf-masthead{padding-bottom:20px}.shelf-cabinet{grid-template-columns:1fr;padding:9px;gap:9px}.shelf-bay{min-height:173px;padding-top:18px}.shelf-spines{min-height:155px}.shelf-cd{width:32px;flex-basis:32px;height:155px}.shelf-cd-title{max-height:113px}.shelf-intro{font-size:10px}.shelf-footer{font-size:11px}}
-@media(prefers-reduced-motion:reduce){.shelf-cd{transition:none}.shelf-flight-shade{animation:none}}
+/* A single continuous cabinet rendered with the same Three.js case geometry as the reader. */
+.shelf-room{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 20%,#f8f3e9,#e4d8c5 95%);color:#30271f;overflow:hidden}
+.shelf-masthead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding: max(14px,calc(var(--safe-top) + 8px)) max(20px,calc(var(--safe-right) + 12px)) 10px max(20px,calc(var(--safe-left) + 12px));}
+.shelf-masthead h1{margin:0;font:400 clamp(27px,5vw,40px)/1 'Instrument Serif',Georgia,serif;letter-spacing:-.035em}
+.shelf-count{font:400 12px/1.2 'DM Sans',sans-serif;color:#78634e;display:flex;align-items:center;gap:16px}
+.shelf-count a{color:inherit;text-decoration:none}
+.shelf-scroll{position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y}
+.shelf-space{position:relative;width:100%}
+.shelf-stage{position:sticky;top:0;overflow:hidden;width:100%;touch-action:pan-y}
+.shelf-stage canvas{display:block;width:100%;height:100%;pointer-events:none}
+.shelf-cd{position:absolute;transform:translate(-50%,-50%);background:transparent;border:0;padding:0;cursor:pointer;color:transparent;font-size:0;touch-action:pan-y;outline:none}
+.shelf-cd:focus-visible{outline:2px solid #fff1bc;outline-offset:1px}
+.shelf-stage.is-extracting .shelf-cd{pointer-events:none}
+.shelf-fallback{position:absolute;inset:12px;display:grid;align-content:start;gap:16px;color:#3b2d22}
+.shelf-fallback a{color:inherit}

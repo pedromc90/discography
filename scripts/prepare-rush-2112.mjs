@@ -33,7 +33,7 @@ const [cover,disc,back,inside]=await Promise.all([
   get('2112-1-s.jpg',null)
 ]);
 async function texture(buf,path,size=900){ await sharp(buf).resize(size,size,{fit:'contain',background:'#101116'}).webp({quality:91}).toFile(dir+'/'+path); }
-await Promise.all([texture(cover,'cover.webp'),texture(cover,'cover-small.webp',320),texture(disc,'disc.webp'),texture(disc,'disc-small.webp',320),texture(back,'back.webp')]);
+await Promise.all([texture(cover,'cover.webp'),texture(cover,'cover-small.webp',320),texture(disc,'disc.webp'),texture(disc,'disc-small.webp',320),sharp(back).resize({width:1600,height:1200,fit:'inside',withoutEnlargement:true}).webp({quality:94}).toFile(dir+'/back.webp')]);
 // A partial booklet has exactly two real images, with no dummy or transparent sides.
 const manifest='public/albums/collection.json';
 const collection=JSON.parse(await readFile(manifest,'utf8'));

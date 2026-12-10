@@ -5212,3 +5212,49 @@ export class GalleryScene {
     this.renderer.domElement.remove();
   }
 }
+
+// Closed-case shelf models reuse exactly the viewer's molded shell, tray and folded insert
+// geometries. No page engine or audio player is allocated for a stored CD.
+export function createStoredCaseFactory(renderer: THREE.WebGLRenderer) {
+  const shared = makeSharedResources(renderer);
+  // A shelf uses no procedural tray normal map (the closed case hides the tray).
+  const tray = new THREE.MeshStandardMaterial({color:C.trayColor,roughness:.55});
+  const coverGeometry = new THREE.PlaneGeometry(C.bookletSize*MM,C.bookletSize*MM);
+  const env = new THREE.PMREMGenerator(renderer);
+  const envSource = new THREE.CanvasTexture(makeEnvironmentCanvas());
+  envSource.mapping = THREE.EquirectangularReflectionMapping;
+  const environment = env.fromEquirectangular(envSource);
+  env.dispose();envSource.dispose();
+  const models: {group:THREE.Group;material:THREE.MeshStandardMaterial;cover:THREE.MeshStandardMaterial;plastic:THREE.MeshPhysicalMaterial}[]=[];
+  let dead=false;
+  const map=(canvas:HTMLCanvasElement)=>{
+    const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+    texture.anisotropy=shared.anisotropy;return texture;
+  };
+  const image=(url?:string)=>new Promise<HTMLImageElement|null>(resolve=>{
+    if(!url){resolve(null);return;}const img=new Image();img.decoding='async';img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=url;
+  });
+  function make(album:Album,changed:()=>void) {
+    const group=new THREE.Group();
+    const plastic=makeCasePlastic(shared,seedFrom(album.id));
+    const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:C.printRough,side:THREE.DoubleSide,map:map(makeInsertCanvas(album,null))});
+    const cover=new THREE.MeshStandardMaterial({color:0xffffff,roughness:C.printRough,map:map(makeColourCanvas(album.color||'#353535'))});
+    const print=new THREE.Mesh(coverGeometry,cover);
+    print.position.set(CASE.bookletX*MM,0,(CASE.booklet+C.bookletThickness/2)*MM);
+    const lid=new THREE.Mesh(shared.geometries.lidShell,plastic);
+    lid.position.x=CASE.hingeX*MM;
+    group.add(new THREE.Mesh(shared.geometries.baseShell,plastic),new THREE.Mesh(shared.geometries.insert,material),new THREE.Mesh(shared.geometries.tray,tray),print,lid);
+    models.push({group,material,cover,plastic});
+    // Back scan keeps both authentic spine strips when the scan contains the whole insert.
+    void image(album.back).then(scan=>{if(dead||!scan)return;material.map?.dispose();material.map=map(makeInsertCanvas(album,scan));material.needsUpdate=true;changed();});
+    void image(album.coverSmall||album.cover).then(scan=>{if(dead||!scan)return;cover.map?.dispose();cover.map=map(makeSquareCanvas(scan));cover.needsUpdate=true;changed();});
+    return group;
+  }
+  function dispose(){
+    dead=true;
+    models.forEach(({group,material,cover,plastic})=>{group.removeFromParent();material.map?.dispose();cover.map?.dispose();material.dispose();cover.dispose();plastic.dispose();});
+    Object.values(shared.geometries).forEach(g=>g.dispose());Object.values(shared.materials).forEach(m=>m.dispose());Object.values(shared.textures).forEach(t=>t.dispose());
+    tray.dispose();coverGeometry.dispose();environment.dispose();
+  }
+  return {make,dispose,environment:environment.texture,dimensions:{width:C.caseWidth*MM,height:C.caseHeight*MM,depth:C.caseDepth*MM}};
+}

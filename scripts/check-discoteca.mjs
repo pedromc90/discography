@@ -16,7 +16,7 @@ try{
    await page.goto(base+'#/');
    await page.locator('.shelf-cd').first().waitFor({timeout:60000});
    assert.equal(await page.locator('.shelf-cd').count(),2,'shelf contains both albums');
-   assert.deepEqual(await page.locator('.shelf-plaque span').allTextContents(),['Rush','Yeah Yeah Yeahs'],'alphabetical artist grouping');
+   assert.deepEqual(await page.locator('.shelf-cd').evaluateAll(nodes=>nodes.map(node=>node.dataset.album)),['rush-2112','its-blitz'],'alphabetical artist grouping');
    await page.locator('[data-album="'+id+'"]').click();
    await page.waitForURL('**/#/'+id,{timeout:60000});
    await wait(()=>window.scene?.ready&&!window.scene.viewBusy(),'selected case');
