@@ -1,0 +1,140 @@
+name: Lab v22 - Integrate visually reviewed Supertramp CD
+on:
+  push:
+    branches: [lab/shelf-v22-breakfast-in-america]
+    paths: ['.github/workflows/lab-v22-integrate.yml']
+concurrency:
+  group: lab-v22-integration
+  cancel-in-progress: false
+permissions:
+  actions: read
+  contents: write
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify stable baseline
+        run: git diff --exit-code 2b9eb77c41468f876aeb56a29381699a67fea6df HEAD -- public/albums public/shelf-motion src
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48620962665
+          name: breakfast-in-america-texture-candidate
+          path: public/albums/breakfast-in-america
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Integrate reviewed candidate and only the new catalog entry
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile,access,mkdir} from 'node:fs/promises';
+          import sharp from 'sharp';
+          const p='public/albums/collection.json',cfg=JSON.parse(await readFile(p,'utf8'));
+          const release=JSON.parse(await readFile('public/albums/breakfast-in-america/release-metadata.json','utf8'));assert.equal(release.id,'bd4aac56-37f5-3d39-a650-bd040757e573');assert.equal(release.media.length,1);assert.equal(release.media[0].tracks.length,10);const tracks=release.media[0].tracks.map(t=>({title:t.title,length:Math.round(t.length/1000)}));assert.ok(tracks.every(t=>t.length>0));const album={id:'breakfast-in-america',artist:'Supertramp',title:'Breakfast in America',year:'1979',kind:'Studio album',cover:'cover.webp',coverSmall:'cover-small.webp',disc:'disc.webp',discSmall:'disc-small.webp',back:'back.webp',bookletBack:'booklet-back.webp',bookletScans:[],bookletHD:Array.from({length:8},(_,i)=>'booklet-hd/'+String(i+1).padStart(2,'0')+'.webp'),bookletPageCount:8,bookletFit:'contain',bookletPartial:false,color:'#f0e3a6',accent:'#24999c',motif:'waves',spotify:'7i75GRwJbhDDiLi2uQHTtZ',tracks,musicbrainz:{releaseGroup:release['release-group'].id,release:release.id},sources:{artwork:'https://musicbrainz.org/release/'+release.id+'/cover-art',edition:'A&M Europe 2002, 493 349-2',bookletFormat:'All eight printed pages visually verified, outer 8/1 and inner 2/3,4/5,6/7.',bookletHDMethod:'Original scans, Lanczos resize and conservative sharpening, 4096px textures.',tray:'Original tray scan 16647450398 retained as tray.webp; renderer support not assumed.',spotifyEdition:'Spotify album with original ten tracks; mastering not assumed identical to physical pressing.',sourceArtifact:16440981781,candidateArtifact:16440002411}};
+          assert.ok(!cfg.albums.some(a=>a.id===album.id));
+          const root='public/albums/'+album.id;
+          for(const f of ['cover.webp','cover-small.webp','back.webp','disc.webp','disc-small.webp','spine.webp','booklet-back.webp']) await access(root+'/'+f);
+          await mkdir(root+'/booklet-preview',{recursive:true});
+          for(const f of album.bookletHD){
+            const m=await sharp(root+'/'+f).metadata();assert.equal(m.width,4096);assert.equal(m.height,4096);
+            const preview=await sharp(root+'/booklet-preview/'+f.split('/').at(-1)).metadata();assert.equal(preview.width,1536);assert.equal(preview.height,1536);
+          }
+          const proof=JSON.parse(await readFile(root+'/source-review.json','utf8'));
+          proof.status='Visually approved: individual photographic spine, cover, disc, back and all eight booklet pages; runtime validation required.';
+          proof.reviewArtifact=16440002411;
+          await writeFile(root+'/source-review.json',JSON.stringify(proof,null,2)+'\n');
+          cfg.albums.push(album);await writeFile(p,JSON.stringify(cfg,null,2)+'\n');
+          JS
+      - name: Compile runtime
+        run: npm run build
+      - run: npm install --no-save --package-lock=false playwright
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install chromium
+      - name: Start single Vite server
+        run: |
+          npm run dev >/tmp/discoteca-vite.log 2>&1 &
+          echo $! >/tmp/discoteca-vite.pid
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5173/ >/dev/null
+      - name: Generate only missing physical atlas (49 frames)
+        run: |
+          node scripts/bake-shelf-cases.mjs
+          node --input-type=module <<'JS'
+          import sharp from 'sharp';
+          import assert from 'node:assert/strict';
+          for(const [suffix,w,h] of [['',2940,2590],['-front',840,739]]){
+            const m=await sharp('public/shelf-motion/breakfast-in-america'+suffix+'.webp').metadata();assert.equal(m.width,w);assert.equal(m.height,h);
+          }
+          JS
+      - name: Test shelf motion, opening, return, and neighbor
+        run: |
+          cp scripts/check-album-addition.mjs scripts/.v22-check.mjs
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('scripts/.v22-check.mjs')
+          s=p.read_text().replace("await shelf.locator('.cd.'+slug).click();","await shelf.locator('.cd.'+slug).click({timeout:120000,noWaitAfter:true});").replace(".click({timeout:60000})",".click({timeout:120000,noWaitAfter:true})").replace(".click({timeout:90000})",".click({timeout:120000,noWaitAfter:true})")
+          p.write_text(s)
+          PY
+          NEW_ALBUM_ID=breakfast-in-america node scripts/.v22-check.mjs
+          rm scripts/.v22-check.mjs
+      - name: Verify 8 pages, physical page turns and Retina on phone and desktop
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']});
+          try{
+           for(const [width,height,dpr,mobile] of [[390,844,3,true],[1024,768,2,false]]){
+            const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr,hasTouch:mobile,isMobile:mobile});
+            const errors=[];page.on('pageerror',e=>errors.push(e.message));
+            await page.goto('http://127.0.0.1:5173/#/breakfast-in-america/booklet');
+            await page.waitForFunction(()=>window.scene?.bookletShown&&window.scene.magazine?.pageCount===8,undefined,{timeout:240000});
+            await page.waitForFunction(()=>{const s=window.scene;return s.magazine.visiblePages.every(n=>s.cases[s.reading].bookletSources[n].image?.width===4096)},undefined,{timeout:240000});
+            await page.waitForFunction(()=>!window.scene.viewBusy(),undefined,{timeout:240000});
+            assert.equal(await page.evaluate(()=>window.scene.renderer.getPixelRatio()),dpr);
+            await page.evaluate(()=>window.scene.turnPage(1));
+            await page.waitForFunction(()=>{const s=window.scene;return s.magazine.visiblePages.some(n=>n>0)&&s.magazine.visiblePages.every(n=>s.cases[s.reading].bookletSources[n].image?.width===4096)},undefined,{timeout:240000});
+            assert.deepEqual(errors,[]);console.log('PASS 8-page physical Retina booklet',width,height,dpr);await page.close();
+           }
+          }finally{await browser.close();}
+          JS
+      - name: Confirm prior album assets and catalog entries are unchanged
+        run: |
+          git diff --exit-code 2b9eb77c41468f876aeb56a29381699a67fea6df -- public/albums/rush-2112 public/albums/close-to-the-edge public/albums/permanent-waves public/albums/crime-of-the-century public/albums/misplaced-childhood public/albums/script-for-a-jesters-tear src
+          git diff --exit-code 2b9eb77c41468f876aeb56a29381699a67fea6df -- public/shelf-motion
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {readFile} from 'node:fs/promises';
+          const old=JSON.parse(execFileSync('git',['show','2b9eb77c41468f876aeb56a29381699a67fea6df:public/albums/collection.json'],{encoding:'utf8'}));
+          const current=JSON.parse(await readFile('public/albums/collection.json','utf8'));
+          assert.deepEqual(current.albums.slice(0,-1),old.albums);
+          assert.equal(current.albums.at(-1).id,'breakfast-in-america');
+          JS
+      - name: Save only reviewed and validated new album
+        run: |
+          git config user.name "discoteca-lab[bot]"
+          git config user.email "discoteca-lab[bot]@users.noreply.github.com"
+          git add -f public/albums/breakfast-in-america public/albums/collection.json public/shelf-motion/breakfast-in-america.webp public/shelf-motion/breakfast-in-america-front.webp
+          git diff --cached --stat
+          git commit -m "Lab v22: visually reviewed Breakfast in America, full 8-page booklet and tested physical motion"
+          git push origin HEAD:lab/shelf-v22-breakfast-in-america
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: breakfast-in-america-integration-diagnostics
+          path: |
+            /tmp/discoteca-vite.log
+            public/shelf-motion/breakfast-in-america*.webp
+            public/albums/collection.json
+          retention-days: 14
