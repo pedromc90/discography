@@ -3674,7 +3674,7 @@ export class GalleryScene {
   private showPages() {
     const item = this.cases[this.reading];
     const magazine = this.magazine;
-    if (!item || !magazine || !item.bookletLoaded || !item.insertReady || !this.magazineReady || !this.inBooklet || this.bookletShown) return;
+    if (!item || !magazine || this.read < 1 || !item.bookletLoaded || !item.insertReady || !this.magazineReady || !this.inBooklet || this.bookletShown) return;
     this.bookletShown = true;
     this.bookletShift = this.bookletTarget = 0.5;
     this.scene.add(magazine);

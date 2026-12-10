@@ -4,8 +4,10 @@ import { chromium } from 'playwright';
 const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']});
 const base=process.env.DISCOTECA_URL||'http://127.0.0.1:5173/';
 try{
- for(const [width,height] of [[1024,768],[390,844]]){
-  for(const [id,count] of [['rush-2112',2],['its-blitz',12]]){
+ const viewports=process.env.TEST_VIEWPORT?[process.env.TEST_VIEWPORT.split('x').map(Number)]:[[1024,768],[390,844]];
+ const albums=[['rush-2112',2],['its-blitz',12]].filter(([id])=>!process.env.TEST_ALBUM||id===process.env.TEST_ALBUM);
+ for(const [width,height] of viewports){
+  for(const [id,count] of albums){
    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    let stage='initialise';
