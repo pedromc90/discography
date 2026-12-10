@@ -130,9 +130,20 @@
             "width": 1399,
             "height": 1393
           }
-        ]
+        ],
+        "bookletHDMethod": "Original individual scans, FSRCNN neural super-resolution when below 4096px; conservative sharpening; no transcription or invented pages."
       },
-      "bookletPageCount": 8
+      "bookletPageCount": 8,
+      "bookletHD": [
+        "booklet-hd/01.webp",
+        "booklet-hd/02.webp",
+        "booklet-hd/03.webp",
+        "booklet-hd/04.webp",
+        "booklet-hd/05.webp",
+        "booklet-hd/06.webp",
+        "booklet-hd/07.webp",
+        "booklet-hd/08.webp"
+      ]
     }
   ]
 }

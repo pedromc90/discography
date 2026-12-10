@@ -1,0 +1,114 @@
+[
+  {
+    "page": 1,
+    "source": "cover.webp",
+    "panel": 0,
+    "native": [
+      1406,
+      1395
+    ],
+    "output": [
+      4096,
+      4096
+    ],
+    "method": "FSRCNN x2 blended with source"
+  },
+  {
+    "page": 2,
+    "source": "booklet/02.webp",
+    "panel": 0,
+    "native": [
+      1404,
+      1375
+    ],
+    "output": [
+      4096,
+      4096
+    ],
+    "method": "FSRCNN x2 blended with source"
+  },
+  {
+    "page": 3,
+    "source": "booklet/02.webp",
+    "panel": 1,
+    "native": [
+      1405,
+      1375
+    ],
+    "output": [
+      4096,
+      4096
+    ],
+    "method": "FSRCNN x2 blended with source"
+  },
+  {
+    "page": 4,
+    "source": "booklet/03.webp",
+    "panel": 0,
+    "native": [
+      1406,
+      1387
+    ],
+    "output": [
+      4096,
+      4096
+    ],
+    "method": "FSRCNN x2 blended with source"
+  },
+  {
+    "page": 5,
+    "source": "booklet/03.webp",
+    "panel": 1,
+    "native": [
+      1407,
+      1387
+    ],
+    "output": [
+      4096,
+      4096
+    ],
+    "method": "FSRCNN x2 blended with source"
+  },
+  {
+    "page": 6,
+    "source": "booklet/04.webp",
+    "panel": 0,
+    "native": [
+      1414,
+      1393
+    ],
+    "output": [
+      4096,
+      4096
+    ],
+    "method": "FSRCNN x2 blended with source"
+  },
+  {
+    "page": 7,
+    "source": "booklet/04.webp",
+    "panel": 1,
+    "native": [
+      1413,
+      1393
+    ],
+    "output": [
+      4096,
+      4096
+    ],
+    "method": "FSRCNN x2 blended with source"
+  },
+  {
+    "page": 8,
+    "source": "booklet-back.webp",
+    "panel": 0,
+    "native": [
+      1399,
+      1393
+    ],
+    "output": [
+      4096,
+      4096
+    ],
+    "method": "FSRCNN x4 blended with source"
+  }
+]
