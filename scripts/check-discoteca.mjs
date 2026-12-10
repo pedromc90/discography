@@ -1,0 +1,43 @@
+// Browser regression checks for the two-album Discoteca library. No Spotify credentials required.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']});
+const base=process.env.DISCOTECA_URL||'http://127.0.0.1:5173/';
+try{
+ for(const [width,height] of [[1024,768],[390,844]]){
+  for(const [id,count] of [['rush-2112',2],['its-blitz',12]]){
+   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   const wait=fn=>page.waitForFunction(fn,undefined,{timeout:60000});
+   await page.goto(base+'#/'+id+'/open');
+   await wait(()=>window.scene?.ready&&!window.scene.viewBusy()&&window.scene.opened>=0);
+   assert.equal(await page.evaluate(()=>window.scene.albums.length),2);
+   await page.evaluate(()=>window.scene.openBooklet());
+   await wait(()=>window.scene?.bookletShown&&!window.scene.viewBusy());
+   assert.equal(await page.evaluate(()=>window.scene.magazine.pageCount),count,id+' page count');
+   if(id==='rush-2112'){
+    const images=await page.evaluate(()=>window.scene.cases[window.scene.reading].bookletSources.map(source=>{const image=source.image||source.src?.image||source;return [image.width,image.height];}));
+    assert.equal(images.length,2);
+    assert.ok(images.every(([w,h])=>w>2&&h>2),'no transparent dummy pages');
+   }
+   await page.evaluate(()=>window.scene.turnPage(1));
+   await wait(()=>window.scene.magazine?.page>0&&!window.scene.magazine.turning);
+   await page.evaluate(()=>window.scene.closeBooklet());
+   await wait(()=>window.scene.reading<0&&!window.scene.viewBusy());
+   await page.evaluate(()=>window.scene.insert());
+   await wait(()=>window.scene.seated&&!window.scene.viewBusy());
+   await page.evaluate(()=>{window.scene.setPlaying(true);window.scene.openBooklet();});
+   await wait(()=>window.scene.bookletShown&&!window.scene.viewBusy());
+   assert.ok(await page.evaluate(()=>{const s=window.scene;return s.seated&&s.inPlayer&&s.playing&&!s.cases[s.listening].disc.group.visible;}),'player stays active and hidden during reading');
+   await page.evaluate(()=>window.scene.closeBooklet());
+   await wait(()=>window.scene.reading<0&&!window.scene.viewBusy());
+   assert.ok(await page.evaluate(()=>{const s=window.scene;return s.seated&&s.playing&&s.cases[s.listening].disc.group.visible;}),'player returns with music state intact');
+   await page.evaluate(()=>window.scene.eject());
+   await wait(()=>window.scene.listening<0&&!window.scene.viewBusy());
+   assert.ok(await page.evaluate(()=>window.scene.cases[window.scene.opened].disc.group.visible),'disc visible in case');
+   assert.deepEqual(errors,[],'browser exceptions');
+   console.log('PASS',id,width+'x'+height);
+   await page.close();
+  }
+ }
+}finally{await browser.close();}
