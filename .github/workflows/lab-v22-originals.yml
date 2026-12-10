@@ -1,0 +1,79 @@
+name: Lab v22 original scans
+on:
+  push:
+    branches: [lab/shelf-v22-breakfast-in-america]
+    paths: [.github/workflows/lab-v22-originals.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lab-v22-originals
+  cancel-in-progress: false
+jobs:
+  originals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: breakfast-in-america-source-discovery
+          run-id: 48619391909
+          github-token: ${{ github.token }}
+          path: discovery
+      - name: Fetch original archive images and create review sheet
+        run: |
+          python -m pip install --quiet Pillow
+          mkdir -p originals
+          python - <<'PY'
+          import pathlib, json, hashlib, urllib.request, concurrent.futures, time
+          from PIL import Image, ImageOps, ImageDraw
+          root=pathlib.Path('originals')
+          rid='bd4aac56-37f5-3d39-a650-bd040757e573'
+          candidates=json.loads(pathlib.Path('discovery/candidates.json').read_text())
+          row=next(r for r in candidates if r['id']==rid)
+          assert len(row['images'])==9
+          (root/'source.json').write_text(json.dumps(row,indent=2))
+          # Save authoritative tracklist and release-group metadata, alongside source images.
+          metadata_url='https://musicbrainz.org/ws/2/release/'+rid+'?inc=recordings+release-groups+labels+url-rels&fmt=json'
+          req=urllib.request.Request(metadata_url,headers={'User-Agent':'DiscotecaLab/1.0 (https://github.com/pedromc90/discography)'})
+          with urllib.request.urlopen(req,timeout=60) as response: metadata=json.load(response)
+          (root/'release-metadata.json').write_text(json.dumps(metadata,indent=2))
+          print(json.dumps({'releaseGroup':metadata['release-group']['id'],'tracks':[(t['title'],t.get('length')) for m in metadata['media'] for t in m['tracks']]}),flush=True)
+          def download(x):
+              dest=root/(str(x['id'])+'.jpg')
+              url=x['image'].replace('http://','https://',1)
+              for attempt in range(4):
+                  try:
+                      req=urllib.request.Request(url,headers={'User-Agent':'DiscotecaLab/1.0 (https://github.com/pedromc90/discography)'})
+                      with urllib.request.urlopen(req,timeout=90) as response: data=response.read()
+                      dest.write_bytes(data)
+                      with Image.open(dest) as im:
+                          im.verify()
+                      with Image.open(dest) as im:
+                          dims=im.size
+                      return dict(id=str(x['id']),types=x['types'],comment=x.get('comment'),width=dims[0],height=dims[1],bytes=len(data),sha256=hashlib.sha256(data).hexdigest())
+                  except Exception:
+                      if attempt==3: raise
+                      time.sleep(2**attempt)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+              results=list(pool.map(download,row['images']))
+          (root/'hashes.json').write_text(json.dumps(results,indent=2))
+          for item in results: print(json.dumps(item),flush=True)
+          sheet=Image.new('RGB',(1200,((len(results)+1)//2)*370),'#eeeeee')
+          d=ImageDraw.Draw(sheet)
+          for i,item in enumerate(results):
+              x=(i%2)*600;y=(i//2)*370
+              with Image.open(root/(item['id']+'.jpg')) as src:
+                  im=ImageOps.contain(src.convert('RGB'),(580,320))
+                  sheet.paste(im,(x+(600-im.width)//2,y+(320-im.height)//2))
+              d.text((x+10,y+325),item['id']+' '+','.join(item['types'])+' '+str(item['comment']),fill='black')
+              d.text((x+10,y+345),str(item['width'])+' x '+str(item['height']),fill='black')
+          sheet.save(root/'contact-sheet.jpg',quality=93)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: breakfast-in-america-originals
+          path: originals
+          retention-days: 14
