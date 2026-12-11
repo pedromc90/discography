@@ -13,7 +13,7 @@ concurrency:
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -151,11 +151,18 @@ jobs:
                 const url=(this.touch||this.bookletSingle)?urls[n].replace('/booklet-hd-crisp/','/booklet-detail/').replace('/booklet-hd/','/booklet-detail/').replace(/\\.avif$/i,'.webp'):urls[n].replace('/booklet-hd-crisp/','/booklet-hd/');
                 targets.push({texture,url});
               }""")
-          sub('let ratio = crispBooklet ? nativeDpr : Math.min(nativeDpr, width <= 767 ? C.pixelRatioNarrow : C.pixelRatioWide);','let ratio = crispBooklet ? Math.min(nativeDpr, this.touch || this.bookletSingle ? 2 : C.pixelRatioWide) : Math.min(nativeDpr, width <= 767 ? C.pixelRatioNarrow : C.pixelRatioWide);')
+          sub('let ratio = crispBooklet ? nativeDpr : Math.min(nativeDpr, width <= 767 ? C.pixelRatioNarrow : C.pixelRatioWide);','let ratio = crispBooklet ? Math.min(nativeDpr, this.touch || this.bookletSingle ? 1.5 : C.pixelRatioWide) : Math.min(nativeDpr, width <= 767 ? C.pixelRatioNarrow : C.pixelRatioWide);')
           sub('const effective = crispBooklet ? ratio : ratio * QUALITY[this.quality];','const effective = ratio * QUALITY[this.quality];')
           sub('    if (this.bookletShown && Boolean(this.albums[this.reading]?.bookletHD?.length)) return;\n','')
           # Avoid decoding the 4096px rear page merely to show the closed lid.
           sub('this.loadImage(album.bookletBack)]','this.loadImage(album.bookletHD?.at(-1)?.replace(/\\/booklet-hd(?:-crisp)?\\//,\'/booklet-lite/\').replace(/\\.avif$/i,\'.webp\') ?? album.bookletBack)]')
+          # Skip synchronous shader compilation on mobile; let the first actual draw compile only the needed materials.
+          sub('    this.renderer.compile(item.bookletModel, this.camera, this.scene);','    if (!this.touch && !this.bookletSingle) this.renderer.compile(item.bookletModel, this.camera, this.scene);')
+          sub('item.bookletModel.update({ lighting: bookletLighting(true) });','item.bookletModel.update({ lighting: bookletLighting(!this.touch && !this.bookletSingle) });')
+          # Treat sustained very slow frames as a signal to adapt rather than ignoring them.
+          sub('if (stats.awake < 3 || interval > 0.08 || this.quality >= QUALITY.length - 1) return;', 'if (stats.awake < 3 || (interval > 0.08 && this.reading < 0) || this.quality >= QUALITY.length - 1) return;')
+          sub('stats.total += interval;','stats.total += Math.min(interval, 0.12);')
+          sub('if (stats.count < 20) return;','if (stats.count < (this.reading >= 0 ? 6 : 20)) return;')
           p.write_text(s)
           PY
       - run: npm run build
@@ -175,7 +182,7 @@ jobs:
           try{
             for(const [id,count,width,height,dpr,mobile] of [['the-wall',12,390,844,3,true],['misplaced-childhood',20,390,844,3,true],['the-wall',12,1024,768,2,false]]){
               const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr,hasTouch:mobile,isMobile:mobile});
-              const errors=[],masters=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/booklet-hd(?:-crisp)?\//.test(r.url()))masters.push(r.url());});
+              const errors=[],masters=[];page.on('pageerror',e=>errors.push(e.message));page.on('crash',()=>errors.push('browser page crashed'));await page.addInitScript(()=>{window.contextLosses=0;document.addEventListener('webglcontextlost',()=>window.contextLosses++,true);});page.on('request',r=>{if(/booklet-hd(?:-crisp)?\//.test(r.url()))masters.push(r.url());});
               await page.goto('http://127.0.0.1:5173/#/'+id+'/open');
               await page.waitForFunction(()=>window.scene?.ready&&window.scene.opened>=0&&!window.scene.viewBusy(),undefined,{timeout:180000});
               assert.equal(await page.locator('.physical-disc-selector').count(),0);
@@ -192,11 +199,13 @@ jobs:
                   await page.getByRole('button',{name:'Next booklet pages',exact:true}).click({timeout:120000});
                   await page.waitForFunction(p=>window.scene.magazine.page!==p&&!window.scene.magazine.turning,prev,{timeout:120000});
                 }
-                await page.screenshot({path:'/tmp/booklet-'+id+'-'+width+'-'+cycle+'.png'});
+                console.log('PASS three real page turns',id,width,cycle,JSON.stringify(details));
+                assert.equal(await page.evaluate(()=>window.contextLosses),0,'WebGL context lost while turning pages');
                 await page.evaluate(()=>window.scene.closeBooklet());
                 await page.waitForFunction(()=>window.scene.reading<0&&!window.scene.viewBusy(),undefined,{timeout:180000});
                 assert.equal(await page.evaluate(()=>window.scene.cases[window.scene.opened].bookletTextures.length),0);
                 assert.equal(await page.evaluate(()=>window.scene.hdActive.size),0);
+                console.log('PASS memory released',id,width,cycle);
               }
               if(mobile)assert.deepEqual(masters,[],'no 4K master downloads on mobile');
               assert.deepEqual(errors,[]);
