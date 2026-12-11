@@ -3938,7 +3938,7 @@ export class GalleryScene {
       keep.add(texture);
       if (!this.hdActive.has(texture)) {
       // Phones fetch only the 1536px detail asset, never decode a 4K master.
-      const url=(this.touch||this.bookletSingle)?urls[n].replace('/booklet-hd-crisp/','/booklet-detail/').replace('/booklet-hd/','/booklet-detail/').replace(/\.avif$/i,'.webp'):urls[n].replace('/booklet-hd-crisp/','/booklet-hd/');
+      const url=(this.touch||this.bookletSingle)?urls[n].replace('/booklet-hd-crisp/','/booklet-detail/').replace('/booklet-hd/','/booklet-detail/').replace(/\.avif$/i,'.webp'):urls[n];
       targets.push({texture,url});
     }
     }
