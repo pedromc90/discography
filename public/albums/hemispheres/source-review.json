@@ -1,0 +1,82 @@
+{
+  "release": "a54396ff-df57-410e-a625-025e4bf759f1",
+  "edition": "Mercury UK 1997, 534 629-2",
+  "sourceArtifact": 16572042900,
+  "source": [
+    {
+      "id": "22177106675",
+      "types": [
+        "Front"
+      ],
+      "comment": "",
+      "width": 1423,
+      "height": 1417,
+      "sha256": "cc9a3db3b05aa5c15ef67a6852c773a49b632b6f3ea2ca3a14494d2da163c03c",
+      "file": "22177106675.png"
+    },
+    {
+      "id": "22177081251",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "",
+      "width": 4239,
+      "height": 1417,
+      "sha256": "7341f5e390c8d9c7f0fa9c66dbe5f5b05beb5a984db177bb9b6376692ecc74d6",
+      "file": "22177081251.png"
+    },
+    {
+      "id": "22177082205",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "",
+      "width": 4235,
+      "height": 1417,
+      "sha256": "774cdf742551a3b121ebbb829fae26720d81b31323e26ff893b18577ad41e32d",
+      "file": "22177082205.png"
+    },
+    {
+      "id": "22177080158",
+      "types": [
+        "Back",
+        "Spine"
+      ],
+      "comment": "",
+      "width": 1783,
+      "height": 1388,
+      "sha256": "3111a7fef7bb76fce6d85c3fdad207ee9db1059e0044056c4514bcf0b247c7c6",
+      "file": "22177080158.png"
+    },
+    {
+      "id": "22177082907",
+      "types": [
+        "Tray"
+      ],
+      "comment": "",
+      "width": 1785,
+      "height": 1388,
+      "sha256": "6ad4e0044d3b103571db429f64e704e15dd24aee37453f3b6c01c3d878684581",
+      "file": "22177082907.png"
+    },
+    {
+      "id": "22177080829",
+      "types": [
+        "Medium"
+      ],
+      "comment": "",
+      "width": 1429,
+      "height": 1452,
+      "sha256": "96c364ab90f099f09679ff2e7fa8004c1b23097109de4fad682d28a7f5eea4a6",
+      "file": "22177080829.png"
+    }
+  ],
+  "order": "Outer right front; inner left/middle/right; outer left credits; outer middle rear",
+  "spineCrop": [
+    1710,
+    0,
+    73,
+    1388
+  ],
+  "tray": "Original tray scan archived; existing case renderer remains unchanged."
+}

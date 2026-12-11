@@ -761,6 +761,75 @@
         "sourceArtifact": 16517426756,
         "candidateArtifact": 16517377380
       }
+    },
+    {
+      "id": "hemispheres",
+      "artist": "Rush",
+      "title": "Hemispheres",
+      "year": "1978",
+      "kind": "Studio album",
+      "cover": "cover.webp",
+      "coverSmall": "cover-small.webp",
+      "disc": "disc.webp",
+      "discSmall": "disc-small.webp",
+      "back": "back.webp",
+      "bookletBack": "booklet-back.webp",
+      "bookletScans": [],
+      "bookletHD": [
+        "booklet-hd/01.webp",
+        "booklet-hd/02.webp",
+        "booklet-hd/03.webp",
+        "booklet-hd/04.webp",
+        "booklet-hd/05.webp",
+        "booklet-hd/06.webp"
+      ],
+      "bookletPageCount": 6,
+      "bookletFit": "contain",
+      "bookletPartial": false,
+      "color": "#536c98",
+      "accent": "#c03b32",
+      "motif": "waves",
+      "spotify": "2vrM9ltjKIvNg3nkwXoJuc",
+      "tracks": [
+        {
+          "title": "Cygnus X-1 Book II: Hemispheres",
+          "length": 1084
+        },
+        {
+          "title": "Circumstances",
+          "length": 220
+        },
+        {
+          "title": "The Trees",
+          "length": 282
+        },
+        {
+          "title": "La Villa Strangiato",
+          "length": 574
+        }
+      ],
+      "musicbrainz": {
+        "releaseGroup": "484f8923-454e-3efa-8234-9d1b1f296cc8",
+        "release": "a54396ff-df57-410e-a625-025e4bf759f1"
+      },
+      "sources": {
+        "official": "https://www.rush.com/albums/hemispheres/",
+        "artwork": "https://musicbrainz.org/release/a54396ff-df57-410e-a625-025e4bf759f1/cover-art",
+        "edition": "Mercury UK 1997, 534 629-2",
+        "bookletFormat": "Six original panels: outer right cover, three inner panels left to right, outer left credits, outer middle rear.",
+        "bookletHDMethod": "Original scans resized with Lanczos and conservative sharpening; 640px previews and 1536px mobile detail, 4096px archival textures.",
+        "scanIds": {
+          "cover": "22177106675",
+          "disc": "22177080829",
+          "back": "22177080158",
+          "booklet": [
+            "22177081251",
+            "22177082205"
+          ],
+          "tray": "22177082907"
+        },
+        "sourceArtifact": 16572042900
+      }
     }
   ]
 }
