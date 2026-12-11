@@ -69,17 +69,22 @@ jobs:
           PY
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
-          import {readFile,mkdir} from 'node:fs/promises';
+          import {readFile,mkdir,access} from 'node:fs/promises';
           import sharp from 'sharp';
           const c=JSON.parse(await readFile('public/albums/collection.json','utf8'));
           for(const a of c.albums){
             if(!a.bookletHD?.length)continue;
             const root='public/albums/'+a.id;
             await mkdir(root+'/booklet-lite',{recursive:true});
+            await mkdir(root+'/booklet-detail',{recursive:true});
             for(const p of a.bookletHD){
-              const source=root+'/'+(a.id==='close-to-the-edge'?p.replace('booklet-hd/','booklet-hd-crisp/'):p);
+              const canonical=root+'/'+p;
+              const crisp=canonical.replace('/booklet-hd/','/booklet-hd-crisp/');
+              const source=await access(crisp).then(()=>crisp).catch(()=>canonical);
+              await access(source);
               const name=p.split('/').at(-1).replace(/\.avif$/i,'.webp');
               await sharp(source).resize(640,640,{fit:'inside',withoutEnlargement:true}).webp({quality:80,effort:5}).toFile(root+'/booklet-lite/'+name);
+              await sharp(source).resize(1536,1536,{fit:'inside',withoutEnlargement:true}).webp({quality:91,effort:4}).toFile(root+'/booklet-detail/'+name);
               const m=await sharp(root+'/booklet-lite/'+name).metadata();
               assert.ok(m.width<=640 && m.height<=640);
             }
@@ -101,7 +106,7 @@ jobs:
                 for (let start=0; start<urls.length; start+=3) {
                   const batch=await Promise.all(urls.slice(start,start+3).map(async src => {
                     const lite=src.replace(/\\/booklet-hd(?:-crisp)?\\//, '/booklet-lite/').replace(/\\.avif$/i,'.webp');
-                    const image=await loadImage(lite).catch(()=>loadImage(src.replace('/booklet-hd-crisp/', '/booklet-preview-crisp/').replace('/booklet-hd/', '/booklet-preview/')));
+                    const image=await loadImage(lite);
                     const canvas=document.createElement('canvas');
                     canvas.width=canvas.height=640;
                     canvas.getContext('2d')!.drawImage(image,0,0,640,640);
@@ -117,7 +122,8 @@ jobs:
               global s
               assert s.count(old)==1,(old,s.count(old))
               s=s.replace(old,new)
-          sub('texture.minFilter = THREE.LinearMipmapNearestFilter;\n          texture.magFilter = THREE.LinearFilter;', 'texture.generateMipmaps = false;\n          texture.minFilter = THREE.LinearFilter;\n          texture.magFilter = THREE.LinearFilter;')
+          assert s.count('texture.minFilter = THREE.LinearMipmapNearestFilter;\n          texture.magFilter = THREE.LinearFilter;')==2
+          s=s.replace('texture.minFilter = THREE.LinearMipmapNearestFilter;\n          texture.magFilter = THREE.LinearFilter;', 'texture.generateMipmaps = false;\n          texture.minFilter = THREE.LinearFilter;\n          texture.magFilter = THREE.LinearFilter;')
           sub('if (!texture || this.touch) continue;', 'if (!texture || this.touch || this.bookletSingle) continue;')
           sub('      item.bookletTextures.forEach((texture) => texture.dispose());\n      item.bookletTextures = made.flatMap', '      if (gone()) { made.forEach(entry=>entry.texture?.dispose()); return; }\n      item.bookletTextures.forEach((texture) => texture.dispose());\n      item.bookletTextures = made.flatMap')
           sub("    const item = this.cases[this.reading];\n    this.reading = -1;\n    this.disposeMagazine();", """    const item = this.cases[this.reading];
@@ -142,10 +148,9 @@ jobs:
           sub('if (!item?.bookletHDLoaded || !urls || !this.bookletShown || this.closingBooklet) return;', 'if (!item?.bookletHDLoaded || !urls || !this.bookletShown || this.closingBooklet) return;')
           sub('if (!this.hdActive.has(texture)) targets.push({texture,url:urls[n]});', """if (!this.hdActive.has(texture)) {
                 // Phones fetch only the 1536px detail asset, never decode a 4K master.
-                const url=(this.touch||this.bookletSingle)?urls[n].replace('/booklet-hd-crisp/','/booklet-preview-crisp/').replace('/booklet-hd/','/booklet-preview/'):urls[n];
+                const url=(this.touch||this.bookletSingle)?urls[n].replace('/booklet-hd-crisp/','/booklet-detail/').replace('/booklet-hd/','/booklet-detail/').replace(/\\.avif$/i,'.webp'):urls[n].replace('/booklet-hd-crisp/','/booklet-hd/');
                 targets.push({texture,url});
               }""")
-          sub('          texture.minFilter = THREE.LinearMipmapNearestFilter;\n          texture.magFilter = THREE.LinearFilter;','          texture.generateMipmaps = false;\n          texture.minFilter = THREE.LinearFilter;\n          texture.magFilter = THREE.LinearFilter;')
           sub('let ratio = crispBooklet ? nativeDpr : Math.min(nativeDpr, width <= 767 ? C.pixelRatioNarrow : C.pixelRatioWide);','let ratio = crispBooklet ? Math.min(nativeDpr, this.touch || this.bookletSingle ? 2 : C.pixelRatioWide) : Math.min(nativeDpr, width <= 767 ? C.pixelRatioNarrow : C.pixelRatioWide);')
           sub('const effective = crispBooklet ? ratio : ratio * QUALITY[this.quality];','const effective = ratio * QUALITY[this.quality];')
           sub('    if (this.bookletShown && Boolean(this.albums[this.reading]?.bookletHD?.length)) return;\n','')
@@ -210,7 +215,12 @@ jobs:
             const before=prev.albums.find(x=>x.id===a.id);
             if(a.id!=='the-wall')assert.deepEqual(a,before);
             else{assert.deepEqual(a.tracks,before.tracks);assert.equal(a.tracks.length,26);assert.ok(!a.disc2&&!a.discTrackStarts);}
-            for(const p of a.bookletHD??[])await access('dist/albums/'+a.id+'/'+p);
+            for(const p of a.bookletHD??[]){
+              await access('dist/albums/'+a.id+'/'+p);
+              const name=p.split('/').at(-1).replace(/\.avif$/i,'.webp');
+              await access('dist/albums/'+a.id+'/booklet-lite/'+name);
+              await access('dist/albums/'+a.id+'/booklet-detail/'+name);
+            }
           }
           assert.equal(prev.albums.length,now.albums.length);
           JS
@@ -220,7 +230,7 @@ jobs:
           git config user.name "discoteca-lab[bot]"
           git config user.email "discoteca-lab[bot]@users.noreply.github.com"
           git add src/main.tsx src/scene.ts src/collection.ts src/spotify.ts public/albums/collection.json
-          git add -f public/albums/*/booklet-lite/*.webp
+          git add -f public/albums/*/booklet-lite/*.webp public/albums/*/booklet-detail/*.webp
           git commit -m "Lab v24.2: single CD UI; low-memory progressive booklet and texture release"
           git push origin HEAD:lab/v24.2-booklet-stability
           git push origin HEAD:lab/github-pages
