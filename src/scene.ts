@@ -3220,21 +3220,25 @@ export class GalleryScene {
     await this.upload(this.setArt(item.disc, scan || cover || fallback!, crop));
     if (item.disposed) return false;
     this.setPrint(item, 'cover', cover ? makeSquareCanvas(cover) : fallback!);
-    this.syncBooklet(item);
+    if (!item.bookletHDLoaded) this.syncBooklet(item);
     return true;
   }
 
   // Phones got the row's artwork small first (setAlbums); once the row is up and the intro done
   // (afterIntro), the full-size files come in, ahead of the inserts, and replace it one upload
   // per frame. Resolves once they are all in (at once where none were small).
-  private sharpenArt() {
-    return Promise.all(this.cases.map(async (item, index) => {
-      if (!item.artSmall) return;
+  private sharpening = new WeakSet<JewelCase>();
+  private async sharpenArt(index: number) {
+    const item = this.cases[index];
+    if (!item?.artSmall || this.sharpening.has(item)) return;
+    this.sharpening.add(item);
+    try {
       const album = this.albums[index];
       const [scan, cover] = await Promise.all([this.loadImage(album.disc, 'high'), this.loadImage(album.cover, 'high')]);
-      if (item.disposed || !item.artSmall || !(scan || cover)) return;
+      // Keep the already working low-res artwork if either high-res file fails.
+      if (item.disposed || !item.artSmall || !scan || !cover) return;
       if (await this.applyArt(item, scan, cover, null)) item.artSmall = false;
-    }));
+    } finally { this.sharpening.delete(item); }
   }
 
   // Loads a case's back insert and the booklet's back page, seen once it is turned over or opened,
@@ -3242,12 +3246,12 @@ export class GalleryScene {
   private loadInsert(item: JewelCase, album: Album) {
     if (item.insertLoaded) return;
     item.insertLoaded = true;
-    void Promise.all([this.loadImage(album.back), this.loadImage(album.bookletHD?.at(-1)?.replace(/\/booklet-hd(?:-crisp)?\//,'/booklet-lite/').replace(/\.avif$/i,'.webp') ?? album.bookletBack)]).then(([back, bookletBack]) => this.inFrame(() => {
+    return Promise.all([this.loadImage(album.back), this.loadImage(album.bookletHD?.at(-1)?.replace(/\/booklet-hd(?:-crisp)?\//,'/booklet-detail/').replace(/\.avif$/i,'.webp') ?? album.bookletBack)]).then(([back, bookletBack]) => this.inFrame(() => {
       if (item.disposed) return;
       this.setPrint(item, 'insert', makeInsertCanvas(album, back));
       this.setPrint(item, 'bookletBack', bookletBack ? makeSquareCanvas(bookletBack, album.bookletBackCrop) : makeBookletBackCanvas(album));
       item.insertReady = true;
-      this.syncBooklet(item);
+      if (!item.bookletHDLoaded) this.syncBooklet(item);
       if (this.magazine === item.bookletModel) this.showPages();
     }));
   }
@@ -3394,6 +3398,8 @@ export class GalleryScene {
     if (!this.ready || !this.cases[index] || index !== this.activeIndex() || this.listening >= 0 || this.reading >= 0) return;
     this.close();
     this.opened = index;
+    this.loadInsert(this.cases[index], this.albums[index]);
+    void this.sharpenArt(index);
     this.resetSpin(index);
     this.animateOpen(index, 1);
     this.updateCursor();
@@ -3403,6 +3409,7 @@ export class GalleryScene {
     const item = this.cases[index];
     if (!item) return;
     this.opened = index;
+    this.loadInsert(item, this.albums[index]);
     item.open = 1;
     this.updateCursor();
   }
@@ -3512,10 +3519,21 @@ export class GalleryScene {
   // the player in idle time. None of it during the intro, which it would hitch, nor with the
   // reveal, whose paint it would delay on a slow connection.
   private afterIntro() {
-    void this.sharpenArt().then(() => {
-      if (this.destroyed) return;
-      this.cases.forEach((item, index) => this.loadInsert(item, this.albums[index]));
-    });
+    // The growing collection must not decode dozens of high-res images in parallel.
+    // Finish the selected case first; other cases are fetched one at a time, only while idle.
+    const front = this.activeIndex();
+    const order = this.cases.map((_, index) => index).sort((a,b)=>Math.abs(a-front)-Math.abs(b-front));
+    void (async () => {
+      for (const index of order) {
+        if (this.destroyed) return;
+        if (index !== this.activeIndex() && (this.reading >= 0 || this.listening >= 0 || this.opened >= 0)) return;
+        const item = this.cases[index];
+        if (!item) continue;
+        await this.loadInsert(item, this.albums[index]);
+        if (this.destroyed || item.disposed) return;
+        await this.sharpenArt(index);
+      }
+    })();
     this.buildPlayerWhenIdle();
   }
 
@@ -3774,7 +3792,8 @@ export class GalleryScene {
   private bookletPagesIn(item: JewelCase) {
     item.bookletReady = true;
     if (this.magazine !== item.bookletModel || !item.bookletLoaded) return;
-    if (!this.touch && !this.bookletSingle) this.renderer.compile(item.bookletModel, this.camera, this.scene);
+    // No synchronous full-magazine shader compilation at the end of extraction.
+    if (!this.touch && !this.bookletSingle) void this.renderer.compileAsync(item.bookletModel, this.camera, this.scene).catch(() => {});
     this.magazineReady = true;
     if (this.read >= 1) this.showPages();
   }
@@ -3784,7 +3803,7 @@ export class GalleryScene {
   private showPages() {
     const item = this.cases[this.reading];
     const magazine = this.magazine;
-    if (!item || !magazine || this.read < 1 || !item.bookletLoaded || !item.insertReady || !this.magazineReady || !this.inBooklet || this.bookletShown) return;
+    if (!item || !magazine || this.read < 1 || !item.bookletLoaded || (!item.bookletHDLoaded && !item.insertReady) || !this.magazineReady || !this.inBooklet || this.bookletShown) return;
     this.bookletShown = true;
     this.applyPixelRatio();
     this.bookletShift = this.bookletTarget = 0.5;
@@ -4887,7 +4906,7 @@ export class GalleryScene {
   // its open spread centred. On a jump both drop out of view like the player.
   private updateBooklet(dt: number) {
     const item = this.cases[this.reading];
-    this.renderer.shadowMap.autoUpdate = Boolean(item);
+    this.renderer.shadowMap.autoUpdate = Boolean(item) && !this.touch && !this.bookletSingle;
     if (!item) {
       this.bookletSun.intensity = 0;
       this.bookletAmbient.intensity = 0;
