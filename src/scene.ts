@@ -4617,9 +4617,9 @@ export class GalleryScene {
     // A hidden page isn't drawn, and the motion stops with it: back on the page, a flip, a flight
     // or the disc braking as the music paused went on from where it was, finishing as late as the
     // time away. So the motion first catches up with that time, in undrawn steps of the longest
-    // frame, up to longer than any of it takes. A frame that is only slow still steps at most
-    // MAX_STEP, so a stall slows the motion rather than making it jump.
-    if (this.wasHidden && !document.hidden) {
+    // frame, up to longer than any of it takes. Physics still steps at most MAX_STEP; finite UI transitions use a separate bounded clock.
+    const resumed = this.wasHidden && !document.hidden;
+    if (resumed) {
       this.wasHidden = false;
       for (let away = Math.min(CATCH_UP, interval - MAX_STEP) * this.timeScale; away > 0; away -= MAX_STEP) {
         const step = Math.min(MAX_STEP, away);
@@ -4627,7 +4627,11 @@ export class GalleryScene {
         this.advance(step, now);
       }
     }
-    this.updateTweens(dt);
+    // Keep physics on the conservative integration step, but let finite UI transitions
+    // follow elapsed wall time on slow GPUs. A 5 FPS device must not turn a 1.3 s
+    // opening animation into a multi-second wait. Cap gaps to avoid abrupt leaps.
+    const animationDt = resumed ? dt : Math.min(0.25, interval) * this.timeScale;
+    this.updateTweens(animationDt);
 
     if (this.pointerMoved || (this.pointerInside && !this.press)) {
       const moved = this.pointerMoved;
