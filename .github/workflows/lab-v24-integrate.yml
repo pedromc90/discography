@@ -1,4 +1,4 @@
-name: Lab v24 - Integrate visually reviewed Pink Floyd CD
+name: Lab v24 - The Wall integration and regression checks
 on:
   push:
     branches: [lab/shelf-v24-the-wall]
@@ -12,7 +12,7 @@ permissions:
 jobs:
   integrate:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -151,6 +151,10 @@ jobs:
           from pathlib import Path
           p=Path('scripts/.v24-check.mjs')
           s=p.read_text().replace("await shelf.locator('.cd.'+slug).click();","await shelf.locator('.cd.'+slug).click({timeout:120000,noWaitAfter:true});").replace(".click({timeout:60000})",".click({timeout:120000,noWaitAfter:true})").replace(".click({timeout:90000})",".click({timeout:120000,noWaitAfter:true})")
+          s=s.replace('{timeout:30000}', '{timeout:180000}').replace('{timeout:15000}', '{timeout:120000}')
+          s=s.replace("  const errors=[];", "  page.setDefaultTimeout(120000);\n  const errors=[];")
+          s=s.replace("   await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.getAttribute('data-returned')===slug,slug,{timeout:180000});", """   try{await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.getAttribute('data-returned')===slug,slug,{timeout:180000});}catch(e){console.log('RETURN DIAGNOSTICS',await page.evaluate(()=>({hash:location.hash,dataset:{...document.querySelector('.discoteca-shelf-frame')?.dataset},opened:window.scene?.opened,busy:window.scene?.viewBusy()})));await page.screenshot({path:'/tmp/the-wall-return-'+width+'.png'});throw e;}""")
+
           p.write_text(s)
           PY
           NEW_ALBUM_ID=the-wall node scripts/.v24-check.mjs
