@@ -1,0 +1,186 @@
+name: Lab - Hemispheres integration and stability checks
+on:
+  push:
+    branches: [lab/hemispheres]
+    paths: [.github/workflows/lab-hemispheres-integrate.yml]
+permissions:
+  contents: write
+  actions: read
+  pages: write
+  id-token: write
+concurrency:
+  group: discoteca-github-pages
+  cancel-in-progress: false
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: hemispheres-original-source-review
+          run-id: 48881404006
+          github-token: ${{ github.token }}
+          path: /tmp/hemispheres-originals
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Make six archival pages, physical artwork and responsive previews
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {mkdir,readFile,writeFile,copyFile} from 'node:fs/promises';
+          import sharp from 'sharp';
+          const release='a54396ff-df57-410e-a625-025e4bf759f1';
+          const originals='/tmp/hemispheres-originals/'+release;
+          const root='public/albums/hemispheres';
+          for(const d of ['', '/booklet-hd','/booklet-preview','/booklet-lite','/booklet-detail'])await mkdir(root+d,{recursive:true});
+          const source=JSON.parse(await readFile(originals+'/dimensions.json','utf8'));
+          const metadata=JSON.parse(await readFile(originals+'/release.json','utf8'));
+          assert.equal(metadata['label-info'][0]['catalog-number'],'534 629-2');
+          const img=id=>originals+'/'+id+'.png';
+          for(const item of source){const m=await sharp(img(item.id)).metadata();assert.equal(m.width,item.width);assert.equal(m.height,item.height);}
+          const outer=img('22177081251'),inner=img('22177082205');
+          const panels=async(path)=>{
+            const m=await sharp(path).metadata();
+            return await Promise.all([0,1,2].map(i=>{
+              const left=Math.round(i*m.width/3),end=Math.round((i+1)*m.width/3);
+              return sharp(path).extract({left,top:0,width:end-left,height:m.height}).png().toBuffer();
+            }));
+          };
+          const [credits,rear,front]=await panels(outer),inside=await panels(inner);
+          const pages=[front,...inside,credits,rear];
+          assert.equal(pages.length,6);
+          for(let i=0;i<6;i++){
+            const name=String(i+1).padStart(2,'0')+'.webp';
+            const master=root+'/booklet-hd/'+name;
+            await sharp(pages[i]).resize(4096,4096,{fit:'contain',background:i>=1&&i<=4?'#f5f3ed':'#101011',kernel:'lanczos3'}).sharpen({sigma:1,m1:.25,m2:1.5,x1:2,y2:8,y3:12}).webp({quality:94}).toFile(master);
+            for(const [folder,size,quality] of [['booklet-preview',1536,93],['booklet-detail',1536,92],['booklet-lite',640,83]])await sharp(master).resize(size,size).webp({quality}).toFile(root+'/'+folder+'/'+name);
+          }
+          async function save(id,name,size){await sharp(img(id)).resize({width:size,height:size,fit:'inside',withoutEnlargement:true}).webp({quality:95}).toFile(root+'/'+name);}
+          await save('22177106675','cover.webp',4096);
+          await save('22177106675','cover-small.webp',400);
+          await save('22177080829','disc.webp',4096);
+          await save('22177080829','disc-small.webp',400);
+          await save('22177080158','back.webp',4096);
+          await save('22177082907','tray-original.webp',4096);
+          await copyFile(root+'/booklet-hd/06.webp',root+'/booklet-back.webp');
+          // The actual right-hand printed spine is x=1710..1782 on the 1783px rear scan.
+          // Retain the photographed reference case's translucent rims around that original print.
+          const markup=await readFile('src/shelf-markup.html','utf8');
+          const match=markup.match(/class="cd rush"[^>]*><img src="data:image\/[^;]+;base64,([^"]+)"/);
+          assert.ok(match,'Reference jewel case photograph missing');
+          const reference=Buffer.from(match[1],'base64');
+          const m=await sharp(reference).metadata(),W=216,H=Math.round(W*m.height/m.width);
+          const original=await sharp(reference).resize(W,H).removeAlpha().raw().toBuffer();
+          const left=Math.round(W*.135),right=Math.round(W*.865),top=Math.round(H*.034),bottom=Math.round(H*.966),pw=right-left,ph=bottom-top;
+          const paper=await sharp(img('22177080158')).extract({left:1710,top:0,width:73,height:1388}).resize(pw,ph,{fit:'fill',kernel:'lanczos3'}).sharpen({sigma:1,m1:.25,m2:1.5}).removeAlpha().raw().toBuffer();
+          const out=Buffer.from(original);
+          const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+          const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+          for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+            const xx=x-left,yy=y-top,i=(y*W+x)*3,k=(yy*pw+xx)*3;
+            const alpha=smooth((xx+1)/6)*smooth((pw-xx)/6)*smooth((yy+1)/8)*smooth((ph-yy)/8);
+            for(let c=0;c<3;c++)out[i+c]=Math.round(original[i+c]*(1-alpha)+paper[k+c]*alpha);
+          }
+          await sharp(out,{raw:{width:W,height:H,channels:3}}).webp({quality:98,effort:6}).toFile(root+'/spine.webp');
+          const p='public/albums/collection.json',cfg=JSON.parse(await readFile(p,'utf8'));
+          assert.ok(!cfg.albums.some(a=>a.id==='hemispheres'));
+          const names=['Cygnus X-1 Book II: Hemispheres','Circumstances','The Trees','La Villa Strangiato'];
+          const lengths=[1084,220,282,574];
+          cfg.albums.push({id:'hemispheres',artist:'Rush',title:'Hemispheres',year:'1978',kind:'Studio album',cover:'cover.webp',coverSmall:'cover-small.webp',disc:'disc.webp',discSmall:'disc-small.webp',back:'back.webp',bookletBack:'booklet-back.webp',bookletScans:[],bookletHD:Array.from({length:6},(_,i)=>'booklet-hd/'+String(i+1).padStart(2,'0')+'.webp'),bookletPageCount:6,bookletFit:'contain',bookletPartial:false,color:'#536c98',accent:'#c03b32',motif:'waves',spotify:'2vrM9ltjKIvNg3nkwXoJuc',tracks:names.map((title,i)=>({title,length:lengths[i]})),musicbrainz:{releaseGroup:'484f8923-454e-3efa-8234-9d1b1f296cc8',release},sources:{official:'https://www.rush.com/albums/hemispheres/',artwork:'https://musicbrainz.org/release/'+release+'/cover-art',edition:'Mercury UK 1997, 534 629-2',bookletFormat:'Six original panels: outer right cover, three inner panels left to right, outer left credits, outer middle rear.',bookletHDMethod:'Original scans resized with Lanczos and conservative sharpening; 640px previews and 1536px mobile detail, 4096px archival textures.',scanIds:{cover:'22177106675',disc:'22177080829',back:'22177080158',booklet:['22177081251','22177082205'],tray:'22177082907'},sourceArtifact:16572042900}});
+          await writeFile(p,JSON.stringify(cfg,null,2)+'\n');
+          await writeFile(root+'/source-review.json',JSON.stringify({release,edition:'Mercury UK 1997, 534 629-2',sourceArtifact:16572042900,source,order:'Outer right front; inner left/middle/right; outer left credits; outer middle rear',spineCrop:[1710,0,73,1388],tray:'Original tray scan archived; existing case renderer remains unchanged.'},null,2)+'\n');
+          JS
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install chromium
+      - name: Start test server
+        run: |
+          npm run dev >/tmp/hemispheres-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5173/ >/dev/null
+      - name: Bake only missing physical shelf motion
+        run: node scripts/bake-shelf-cases.mjs
+      - name: Validate actual album interactions on mobile and desktop
+        run: |
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']});
+          try{
+            for(const [width,height,mobile] of [[390,844,true],[1024,768,false]]){
+              const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:mobile?3:1,hasTouch:mobile,isMobile:mobile});
+              const errors=[],master=[];page.on('pageerror',e=>errors.push(e.message));page.on('crash',()=>errors.push('crash'));page.on('request',r=>{if(r.url().includes('/hemispheres/booklet-hd/'))master.push(r.url());});
+              await page.addInitScript(()=>{window.auditLosses=0;document.addEventListener('webglcontextlost',()=>window.auditLosses++,true);});
+              const base='http://127.0.0.1:5173/';
+              await page.goto(base+'#/hemispheres/open',{waitUntil:'domcontentloaded',timeout:90000});
+              await page.waitForFunction(()=>window.scene?.ready&&window.scene.opened>=0&&!window.scene.viewBusy(),undefined,{timeout:180000});
+              const start=Date.now();
+              await page.getByRole('button',{name:'Booklet',exact:true}).click({timeout:90000});
+              await page.waitForFunction(()=>window.scene.bookletShown&&window.scene.magazine?.pageCount===6,undefined,{timeout:180000});
+              console.log('OPEN_MS',width,Date.now()-start);
+              for(let i=0;i<2;i++){
+                const prev=await page.evaluate(()=>window.scene.magazine.page);
+                await page.getByRole('button',{name:'Next booklet pages',exact:true}).click({timeout:90000});
+                await page.waitForFunction(p=>window.scene.magazine.page!==p&&!window.scene.magazine.turning,prev,{timeout:90000});
+              }
+              await page.evaluate(()=>window.scene.turnTo(5));await page.waitForFunction(()=>window.scene.magazine.visiblePages.includes(5)&&!window.scene.magazine.turning,undefined,{timeout:90000});
+              if(mobile)assert.deepEqual(master,[]);
+              await page.evaluate(()=>window.scene.closeBooklet());await page.waitForFunction(()=>window.scene.reading<0&&!window.scene.viewBusy(),undefined,{timeout:180000});
+              assert.equal(await page.evaluate(()=>window.scene.cases[window.scene.opened].bookletTextures.length),0);
+              await page.getByRole('button',{name:'Listen',exact:true}).click({timeout:90000});await page.waitForFunction(()=>window.scene.seated&&!window.scene.viewBusy(),undefined,{timeout:180000});
+              await page.waitForFunction(()=>{const s=window.scene;return s.cases[s.listening].artLoaded&&!s.cases[s.listening].artSmall},undefined,{timeout:120000});
+              assert.equal(await page.evaluate(()=>window.scene.cases[window.scene.listening].disc.shade.value),1);
+              await page.reload({waitUntil:'domcontentloaded',timeout:90000});await page.waitForFunction(()=>window.scene?.seated&&!window.scene.viewBusy(),undefined,{timeout:180000});
+              assert.equal(await page.evaluate(()=>window.scene.cases[window.scene.listening].disc.shade.value),1);
+              assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>window.auditLosses),0);
+              console.log('PASS Hemispheres booklet, last page, release, player and reload',width,height);
+              await page.close();
+            }
+          }finally{await browser.close();}
+          JS
+      - name: Physical shelf and neighbor regression
+        run: NEW_ALBUM_ID=hemispheres node scripts/check-album-addition.mjs
+      - run: npm run build
+      - name: Assert only album additions, preserve stabilized runtime and all old art
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,access} from 'node:fs/promises';import {execFileSync} from 'node:child_process';import sharp from 'sharp';
+          const p='public/albums/collection.json';
+          const old=JSON.parse(execFileSync('git',['show','HEAD:'+p],{encoding:'utf8'})),now=JSON.parse(await readFile(p,'utf8'));
+          assert.deepEqual(now.albums.slice(0,-1),old.albums);assert.equal(now.albums.length,old.albums.length+1);
+          const a=now.albums.at(-1);assert.equal(a.id,'hemispheres');assert.equal(a.tracks.length,4);
+          assert.equal(a.bookletHD.length,6);
+          for(const p of [a.cover,a.coverSmall,a.disc,a.discSmall,a.back,a.bookletBack,'spine.webp',...a.bookletHD])await access('dist/albums/hemispheres/'+p);
+          for(const p of a.bookletHD){const n=p.split('/').at(-1);for(const [d,size] of [['booklet-hd',4096],['booklet-lite',640],['booklet-detail',1536]]){const m=await sharp('dist/albums/hemispheres/'+d+'/'+n).metadata();assert.equal(m.width,size);assert.equal(m.height,size);}}
+          for(const [n,w,h] of [['hemispheres.webp',2940,2590],['hemispheres-front.webp',840,739]]){const m=await sharp('dist/shelf-motion/'+n).metadata();assert.equal(m.width,w);assert.equal(m.height,h);}
+          JS
+          git diff --exit-code -- src public/albums ':!public/albums/collection.json' public/shelf-motion
+          test "$(du -sb dist | cut -f1)" -lt 1000000000
+      - name: Commit verified album and promote to Lab only
+        run: |
+          git config user.name "discoteca-lab[bot]"
+          git config user.email "discoteca-lab[bot]@users.noreply.github.com"
+          git add -f public/albums/hemispheres public/albums/collection.json public/shelf-motion/hemispheres.webp public/shelf-motion/hemispheres-front.webp
+          git commit -m "Lab: add Rush Hemispheres original 1997 CD with six panels and stable booklet textures"
+          git push origin HEAD:lab/hemispheres
+          git push origin HEAD:lab/github-pages
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: integrate
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
