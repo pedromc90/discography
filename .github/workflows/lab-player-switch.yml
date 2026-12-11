@@ -1,0 +1,237 @@
+name: Lab - Physical CD switching and lighting regression
+on:
+  push:
+    branches: [lab/player-switch-stability]
+    paths: [.github/workflows/lab-player-switch.yml]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  actions: read
+concurrency:
+  group: discoteca-github-pages
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Bind playback to the physically seated album and preserve live textures
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          def edit(path,changes):
+              p=Path(path);s=p.read_text()
+              for a,b in changes:
+                  assert s.count(a)==1,(path,a,s.count(a))
+                  s=s.replace(a,b)
+              p.write_text(s)
+          edit('src/spotify.ts',[
+              ('disposed=false,pending=false;', '''disposed=false;
+           let selectedAlbum='', revision=0, commands:Promise<void>=Promise.resolve();
+           const matches=(value:Playback|null,id:string)=>Boolean(value&&id&&(value.context?.uri?value.context.uri==='spotify:album:'+id:value.track_window.current_track.album.uri==='spotify:album:'+id));'''),
+              ('function update(value:Playback|null){setState(value);onState(value);}', '''function update(value:Playback|null){const scoped=matches(value,selectedAlbum)?value:null;setState(scoped);onState(scoped);}
+           function enqueue(run:()=>Promise<void>,generation=revision){
+             commands=commands.catch(()=>{}).then(run).catch(e=>{if(!disposed&&generation===revision)setStatus(String(e.message||e));});
+           }
+           function selectAlbum(id:string){
+             if(id===selectedAlbum)return;
+             selectedAlbum=id;revision++;update(null);
+             // Ejection invalidates old queued play commands. Pause after any in-flight request,
+             // before the next disc's play can start. Do not drop user input while a request runs.
+             const p=player;
+             if(!id&&p)enqueue(async()=>{if(!disposed&&player===p)await p.pause();});
+           }'''),
+              ('async function apiPlay(albumId:string){\n const token=await getToken();','async function apiPlay(albumId:string,generation:number){\n const token=await getToken();\n if(disposed||generation!==revision||selectedAlbum!==albumId)return;'),
+              (''' function button(kind:PlayerButton,albumId:string){
+           if(pending)return;if(!ready()||!player){setStatus('Conecte o Spotify e aguarde o dispositivo ficar pronto.');return;}
+           const p=player;pending=true;const activate=kind==='play'?p.activateElement():Promise.resolve();
+           void(async()=>{await activate;if(kind==='pause')await p.pause();else if(kind==='next')await p.nextTrack();else if(kind==='previous')await p.previousTrack();else{const current=await p.getCurrentState(),uri='spotify:album:'+albumId;if(current&&(current.context?.uri===uri||current.track_window.current_track.album.uri===uri)){if(current.paused)await p.resume();}else await apiPlay(albumId);}})().catch(e=>setStatus(String(e.message||e))).finally(()=>{pending=false;});
+           }
+           function pause(){if(player&&ready())void player.pause().catch(()=>{});}
+           function disconnect(){pause();player?.disconnect();player=undefined;device='';setReady(false);update(null);}'''.replace('\n           ','\n '),''' function button(kind:PlayerButton,albumId:string){
+           if(!albumId||albumId!==selectedAlbum)return;
+           if(!ready()||!player){setStatus('Conecte o Spotify e aguarde o dispositivo ficar pronto.');return;}
+           const p=player,generation=revision;
+           const valid=()=>!disposed&&player===p&&generation===revision&&selectedAlbum===albumId;
+           // Call activation inside the user's gesture. A previously activated player can
+           // also continue on the next inserted CD; failure must not discard an explicit play.
+           const activate=kind==='play'?p.activateElement().catch(()=>{}):Promise.resolve();
+           enqueue(async()=>{
+             await activate;if(!valid())return;
+             const current=await p.getCurrentState();if(!valid())return;
+             if(kind==='play'){
+               if(matches(current,albumId)){if(current?.paused)await p.resume();}
+               else await apiPlay(albumId,generation);
+             }else if(matches(current,albumId)){
+               if(kind==='pause')await p.pause();
+               else if(kind==='next')await p.nextTrack();
+               else await p.previousTrack();
+             }
+             if(valid())setStatus('Spotify Premium conectado');
+           },generation);
+           }
+           function pause(){selectAlbum('');}
+           function disconnect(){revision++;selectedAlbum='';const p=player;player=undefined;device='';setReady(false);if(p){void p.pause().catch(()=>{});p.disconnect();}update(null);}'''.replace('\n           ','\n ')),
+              ('return {connected,ready,status,state,connect,button,pause,logout,login:', 'return {connected,ready,status,state,connect,selectAlbum,button,pause,logout,login:')
+          ])
+          edit('src/main.tsx',[
+              ('  const [readerOpen, setReaderOpen] = createSignal(false);', '''  const [readerOpen, setReaderOpen] = createSignal(false);
+            // The caption can intentionally lag the physical case. Never use it for playback.
+            const physicalAlbum = () => albums[pointer().opened >= 0 ? pointer().opened : active()];
+            let continueOnNextDisc = false;'''),
+              ('(selected().tracks ?? []).findIndex(t => t.title.toLocaleLowerCase() === track.name.toLocaleLowerCase())','(physicalAlbum().tracks ?? []).findIndex(t => t.title.toLocaleLowerCase() === track.name.toLocaleLowerCase())'),
+              ("else spotify.login('#/' + selected().id + '/listen');","else spotify.login('#/' + physicalAlbum().id + '/listen');"),
+              ('''  createEffect(on(seated, (isSeated) => {
+              if (!isSeated) spotify.pause();
+              else if (spotify.connected()) void spotify.connect();
+            }, { defer: true }));
+            const control = (kind: PlayerButton) => {
+              const id = selected().spotify;''','''  createEffect(on(() => seated() ? physicalAlbum().spotify ?? '' : '', (id, previous) => {
+              if (!id) {
+                if (previous) continueOnNextDisc = spotify.state()?.paused === false;
+                spotify.selectAlbum('');
+                return;
+              }
+              spotify.selectAlbum(id);
+              if (spotify.connected()) void spotify.connect();
+              if (continueOnNextDisc && spotify.ready()) spotify.button('play', id);
+              continueOnNextDisc = false;
+            }));
+            const control = (kind: PlayerButton) => {
+              const id = physicalAlbum().spotify;'''),
+              ('const controlReady = () => Boolean(selected().spotify);','const controlReady = () => Boolean(seated() && physicalAlbum().spotify);')
+          ])
+          edit('src/scene.ts',[
+              ('''    await this.upload(this.setArt(item.disc, scan || cover || fallback!, crop));
+              if (item.disposed) return false;''','''    // Upload the replacement first. Never expose a disposed or uninitialised print
+              // to the draw loop when the higher-resolution image arrives mid-animation.
+              const art = makeArtTexture(scan || cover || fallback!, this.shared.anisotropy, crop);
+              let applied = false;
+              await this.inFrame(() => {
+                if (item.disposed || this.destroyed) { art.dispose(); return; }
+                try { this.renderer.initTexture(art); }
+                catch { art.dispose(); return; }
+                const old = item.disc.art;
+                item.disc.art = art;
+                item.disc.frontMaterial.map = art;
+                if (!old) item.disc.frontMaterial.needsUpdate = true;
+                old?.dispose();
+                applied = true;
+                this.request();
+              });
+              if (item.disposed || !applied) return false;'''),
+              ('''      item.disc.shade.value = C.discClosedShade + (1 - C.discClosedShade) * ease.power3InOut(clamp(swing / 0.5, 0, 1));''','''      const caseShade = C.discClosedShade + (1 - C.discClosedShade) * ease.power3InOut(clamp(swing / 0.5, 0, 1));
+                const outOfCase = index === this.listening ? insertCarry(this.listen) : 0;
+                item.disc.shade.value = Math.max(caseShade, outOfCase);
+                if (index === this.listening && this.seated) {
+                  item.disc.shade.value = 1;
+                  for (const material of item.disc.materials) {
+                    if (material.envMap !== this.environment.texture) { material.envMap = this.environment.texture; material.needsUpdate = true; }
+                    material.envMapIntensity = C.environmentIntensity;
+                    if (material.envMapRotation.x || material.envMapRotation.y || material.envMapRotation.z) material.envMapRotation.set(0,0,0);
+                  }
+                }''')
+          ])
+          PY
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Start dev server
+        run: |
+          npm run dev >/tmp/switch-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5173/ >/dev/null
+      - name: Play A, eject, seat B, reject delayed A event, switch B and return to A
+        run: |
+          mkdir -p audit
+          node --input-type=module <<'JS'
+          import {chromium,webkit} from 'playwright';
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const albums=JSON.parse(await readFile('public/albums/collection.json','utf8')).albums;
+          const a=albums.find(x=>x.id==='hemispheres'),b=albums.find(x=>x.id==='script-for-a-jesters-tear');
+          const ctx=x=>'spotify:album:'+x.spotify;
+          const fakeSdk=`window.__mock={calls:[],current:null,p:null};window.Spotify={Player:class{constructor(){this.handlers={};window.__mock.p=this} addListener(e,f){this.handlers[e]=f;return true} async connect(){this.handlers.ready?.({device_id:'mock-device'});return true} disconnect(){} async activateElement(){} async getCurrentState(){return window.__mock.current} async pause(){window.__mock.calls.push('pause');if(window.__mock.current){window.__mock.current={...window.__mock.current,paused:true};this.handlers.player_state_changed?.(window.__mock.current)}} async resume(){window.__mock.calls.push('resume');window.__mock.current={...window.__mock.current,paused:false};this.handlers.player_state_changed?.(window.__mock.current)} async nextTrack(){window.__mock.calls.push('next')} async previousTrack(){window.__mock.calls.push('previous')}}};window.onSpotifyWebPlaybackSDKReady?.();`;
+          for(const engine of ['chromium','webkit']){
+            const browser=await (engine==='webkit'?webkit:chromium).launch(engine==='chromium'?{headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']}:{headless:true});
+            const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3,hasTouch:true,isMobile:true});
+            const calls=[],errors=[];
+            page.on('pageerror',e=>errors.push(e.message));page.on('crash',()=>errors.push('page crashed'));
+            await page.addInitScript(()=>{sessionStorage.setItem('discoteca.spotify.token.v1',JSON.stringify({access_token:'mock-token',expiresAt:Date.now()+3600000}));window.losses=0;document.addEventListener('webglcontextlost',()=>window.losses++,true);});
+            await page.route('https://sdk.scdn.co/spotify-player.js',r=>r.fulfill({status:200,contentType:'application/javascript',body:fakeSdk}));
+            await page.route('https://api.spotify.com/v1/me/player/play?*',async r=>{
+              const uri=r.request().postDataJSON().context_uri;calls.push(uri);
+              await r.fulfill({status:204});
+              const album=albums.find(x=>ctx(x)===uri);assert.ok(album);
+              await page.evaluate(({uri,name})=>{const m=window.__mock;m.current={paused:false,position:0,duration:180000,context:{uri},track_window:{current_track:{name,album:{uri,name:'mock',images:[]},artists:[],uri:'spotify:track:mock',duration_ms:180000}}};m.p.handlers.player_state_changed?.(m.current);},{uri,name:album.tracks[0].title});
+            });
+            const wait=fn=>page.waitForFunction(fn,undefined,{timeout:180000});
+            const seat=async album=>{
+              await page.evaluate(index=>{window.scene.goTo(index);},albums.findIndex(x=>x.id===album.id));
+              await page.waitForFunction(index=>window.scene.activeIndex()===index&&!window.scene.viewBusy(),albums.findIndex(x=>x.id===album.id),{timeout:180000});
+              await page.evaluate(()=>window.scene.open());
+              await wait(()=>window.scene.opened>=0&&!window.scene.viewBusy());
+              await page.getByRole('button',{name:'Listen',exact:true}).click({timeout:90000});
+              await wait(()=>window.scene.seated&&!window.scene.viewBusy());
+              await page.waitForFunction(index=>window.scene.listening===index,albums.findIndex(x=>x.id===album.id),{timeout:90000});
+            };
+            const swapOut=async()=>{
+              await page.evaluate(()=>window.scene.eject());await wait(()=>window.scene.listening<0&&!window.scene.viewBusy());
+              await page.evaluate(()=>window.scene.close());await wait(()=>window.scene.opened<0&&!window.scene.viewBusy());
+            };
+            try{
+              await page.goto('http://127.0.0.1:5173/#/'+a.id+'/listen',{waitUntil:'domcontentloaded',timeout:90000});
+              await wait(()=>window.scene?.seated&&!window.scene.viewBusy()&&window.__mock?.p);
+              await page.getByRole('button',{name:'Play',exact:true}).click({timeout:90000});
+              await page.waitForFunction(uri=>window.__mock.current?.context.uri===uri,ctx(a),{timeout:90000});
+              await wait(()=>window.scene.playing);
+              const oldState=await page.evaluate(()=>window.__mock.current);
+              await swapOut();await seat(b);
+              await page.waitForFunction(uri=>window.__mock.current?.context.uri===uri,ctx(b),{timeout:90000});
+              await wait(()=>window.scene.playing);
+              await page.evaluate(value=>window.__mock.p.handlers.player_state_changed?.(value),oldState);
+              assert.notEqual(await page.locator('.transport-track-title').textContent({timeout:3000}).catch(()=>''),a.tracks[0].title);
+              // The late old event must never drive the new disc's animation.
+              await page.evaluate(()=>window.__mock.p.handlers.player_state_changed?.(window.__mock.current));
+              await wait(()=>window.scene.playing);
+              const light=await page.evaluate(()=>{const s=window.scene,i=s.cases[s.listening];return {shade:i.disc.shade.value,map:i.disc.frontMaterial.map===i.disc.art,rotation:i.disc.materials.map(m=>[m.envMapRotation.x,m.envMapRotation.y,m.envMapRotation.z]),losses:window.losses};});
+              assert.equal(light.shade,1);assert.equal(light.map,true);assert.equal(light.losses,0);assert.ok(light.rotation.every(r=>r.every(v=>v===0)));
+              await page.getByRole('button',{name:'Pause',exact:true}).click({timeout:90000});await wait(()=>window.__mock.current?.paused);
+              await swapOut();await seat(a);
+              // When previously paused, a new CD waits for a real Play press.
+              await page.getByRole('button',{name:'Play',exact:true}).click({timeout:90000});
+              await page.waitForFunction(uri=>window.__mock.current?.context.uri===uri,ctx(a),{timeout:90000});await wait(()=>window.scene.playing);
+              assert.deepEqual(calls,[ctx(a),ctx(b),ctx(a)]);
+              assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>window.losses),0);
+              console.log('PASS',engine,'physical A -> B -> A; stale event isolated; pause and light',JSON.stringify({calls,light}));
+              await writeFile('audit/'+engine+'.json',JSON.stringify({calls,light,errors},null,2));
+            }finally{await browser.close();}
+          }
+          JS
+      - name: Verify no artwork or catalog changes
+        run: |
+          git diff --exit-code -- public/albums public/shelf-motion
+          npm run build
+      - name: Save candidate code only (no publication until visual review)
+        run: |
+          git config user.name "discoteca-lab[bot]"
+          git config user.email "discoteca-lab[bot]@users.noreply.github.com"
+          git add src/spotify.ts src/main.tsx src/scene.ts
+          git commit -m "Lab: isolate physical album playback, serialize Spotify commands and avoid transient dark disc textures"
+          git push origin HEAD:lab/player-switch-stability
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: player-switch-audit
+          path: |
+            audit/
+            /tmp/switch-vite.log
