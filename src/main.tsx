@@ -424,7 +424,7 @@ function bookletPages(album: Album) {
       for (let start=0; start<urls.length; start+=3) {
         const batch=await Promise.all(urls.slice(start,start+3).map(async src => {
           const lite=src.replace(/\/booklet-hd(?:-crisp)?\//, '/booklet-lite/').replace(/\.avif$/i,'.webp');
-          const image=await loadImage(lite);
+          const image=await loadImage(lite).catch(()=>loadImage(lite.replace('/booklet-lite/','/booklet-detail/')));
           const canvas=document.createElement('canvas');
           canvas.width=canvas.height=640;
           canvas.getContext('2d')!.drawImage(image,0,0,640,640);
@@ -507,6 +507,18 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   // Booklet and Listen: while a case is open with its disc and booklet in it, so after an eject, or
   // after the booklet is closed, only once it is back in the case.
   const caseActions = createMemo(() => pointer().opened >= 0 && !pointer().discOut && !pointer().bookletOut);
+  // Prepare only the opened album's lightweight pages, never the entire collection.
+  // The pending result is consumed once by the physical reader, and discarded on leaving.
+  let warmedBooklet: { id: string; pages: Promise<PageSource[]> } | undefined;
+  createEffect(on(() => pointer().opened, index => {
+    warmedBooklet = undefined;
+    const album = albums[index];
+    if (!album?.bookletHD?.length || (index === startIndex && linked.mode === 'listen')) return;
+    const pages = bookletPages(album);
+    warmedBooklet = { id: album.id, pages };
+    void pages.catch(() => { if (warmedBooklet?.pages === pages) warmedBooklet = undefined; });
+  }));
+  createEffect(on(() => pointer().discOut, out => { if (out) warmedBooklet = undefined; }));
   const [readerOpen, setReaderOpen] = createSignal(false);
   // Spotify is the sole audio source. Its connection is independent of the booklet UI.
   const spotify = createSpotify(value => {
@@ -543,6 +555,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     const a = selected();
     if (a.id === 'rush-2112' && localScans().length) return localScans();
     if (a.id === 'rush-2112') return [a.cover, ...(a.bookletScans ?? []), a.bookletBack].filter((p): p is string => Boolean(p));
+    if (a.bookletHD?.length) return a.bookletHD;
     return [a.cover, ...(a.bookletScans ?? []), a.bookletBack].filter((p): p is string => Boolean(p));
   });
   const turnReader = (direction: number) => {
@@ -957,6 +970,11 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
       bookletPages: (index) => {
         const album = albums[index];
         if (album.id === 'rush-2112' && localScans().length) return bookletPages({...album, bookletScans: localScans()});
+        if (warmedBooklet?.id === album.id) {
+          const pending = warmedBooklet.pages;
+          warmedBooklet = undefined;
+          return pending.catch(() => bookletPages(album));
+        }
         return bookletPages(album);
       },
       onPage: (first, last, count, loops) => setBookletPage({ first, last, count, loops }),
