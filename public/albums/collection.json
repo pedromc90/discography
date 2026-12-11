@@ -632,6 +632,141 @@
         "sourceArtifact": 16458822139,
         "candidateArtifact": 16457982888
       }
+    },
+    {
+      "id": "the-wall",
+      "artist": "Pink Floyd",
+      "title": "The Wall",
+      "year": "1979",
+      "kind": "Studio album",
+      "cover": "cover.webp",
+      "coverSmall": "cover-small.webp",
+      "disc": "disc.webp",
+      "discSmall": "disc-small.webp",
+      "disc2": "disc-2.webp",
+      "disc2Small": "disc-2-small.webp",
+      "discTrackStarts": [
+        0,
+        13
+      ],
+      "back": "back.webp",
+      "bookletBack": "booklet-back.webp",
+      "bookletScans": [],
+      "bookletHD": [
+        "booklet-hd/01.webp",
+        "booklet-hd/02.webp",
+        "booklet-hd/03.webp",
+        "booklet-hd/04.webp",
+        "booklet-hd/05.webp",
+        "booklet-hd/06.webp",
+        "booklet-hd/07.webp",
+        "booklet-hd/08.webp",
+        "booklet-hd/09.webp",
+        "booklet-hd/10.webp",
+        "booklet-hd/11.webp",
+        "booklet-hd/12.webp"
+      ],
+      "bookletPageCount": 12,
+      "bookletFit": "contain",
+      "bookletPartial": false,
+      "color": "#e7dfd1",
+      "accent": "#4c2d28",
+      "motif": "waves",
+      "spotify": "5Dbax7G8SWrP9xyzkOvy2F",
+      "tracks": [
+        {
+          "title": "In the Flesh?"
+        },
+        {
+          "title": "The Thin Ice"
+        },
+        {
+          "title": "Another Brick in the Wall, Part 1"
+        },
+        {
+          "title": "The Happiest Days of Our Lives"
+        },
+        {
+          "title": "Another Brick in the Wall, Part 2"
+        },
+        {
+          "title": "Mother"
+        },
+        {
+          "title": "Goodbye Blue Sky"
+        },
+        {
+          "title": "Empty Spaces"
+        },
+        {
+          "title": "Young Lust"
+        },
+        {
+          "title": "One of My Turns"
+        },
+        {
+          "title": "Don't Leave Me Now"
+        },
+        {
+          "title": "Another Brick in the Wall, Part 3"
+        },
+        {
+          "title": "Goodbye Cruel World"
+        },
+        {
+          "title": "Hey You"
+        },
+        {
+          "title": "Is There Anybody Out There?"
+        },
+        {
+          "title": "Nobody Home"
+        },
+        {
+          "title": "Vera"
+        },
+        {
+          "title": "Bring the Boys Back Home"
+        },
+        {
+          "title": "Comfortably Numb"
+        },
+        {
+          "title": "The Show Must Go On"
+        },
+        {
+          "title": "In the Flesh"
+        },
+        {
+          "title": "Run Like Hell"
+        },
+        {
+          "title": "Waiting for the Worms"
+        },
+        {
+          "title": "Stop"
+        },
+        {
+          "title": "The Trial"
+        },
+        {
+          "title": "Outside the Wall"
+        }
+      ],
+      "musicbrainz": {
+        "releaseGroup": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "release": "b35269b4-f574-4cb0-8167-627f09f8d348"
+      },
+      "sources": {
+        "artwork": "https://musicbrainz.org/release/b35269b4-f574-4cb0-8167-627f09f8d348/cover-art",
+        "edition": "Harvest UK 1985 CDS 7 46036 8",
+        "bookletFormat": "Six archived spreads, labeled pages 12/1 through 10/11.",
+        "bookletHDMethod": "Original scans, Lanczos resize and conservative sharpening, 4096px textures.",
+        "tray": "No separate tray archive; single-tray prototype pending physical double-case geometry review.",
+        "spotifyEdition": "26-track digital remaster; original album order, not the same mastering as CD.",
+        "sourceArtifact": 16517426756,
+        "candidateArtifact": 16517377380
+      }
     }
   ]
 }

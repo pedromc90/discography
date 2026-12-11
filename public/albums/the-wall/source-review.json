@@ -1,0 +1,157 @@
+{
+  "release": "b35269b4-f574-4cb0-8167-627f09f8d348",
+  "sourceArtifact": 16517426756,
+  "hashes": [
+    {
+      "id": "8700608758",
+      "types": [
+        "Front"
+      ],
+      "comment": "",
+      "width": 1623,
+      "height": 1377,
+      "bytes": 301056,
+      "sha256": "27d33208f796fa47bfd9cc811f53ca6182655e5a11bd3dddde9b78387decc294"
+    },
+    {
+      "id": "8700610704",
+      "types": [
+        "Front",
+        "Spine"
+      ],
+      "comment": "",
+      "width": 1762,
+      "height": 1374,
+      "bytes": 434278,
+      "sha256": "47fdbe2fdd7e7761152a25a384f9a5404a945e9bf92da6e96f182ef2b300bec0"
+    },
+    {
+      "id": "8700774496",
+      "types": [
+        "Medium"
+      ],
+      "comment": "",
+      "width": 1431,
+      "height": 1431,
+      "bytes": 585058,
+      "sha256": "f0ddd6d6add671fe93a36ef4666bc896f0f58d24aefc61f72455eaf4ad68cc0c"
+    },
+    {
+      "id": "16949676393",
+      "types": [
+        "Matrix/Runout"
+      ],
+      "comment": "Matrix disc 1, mirrored",
+      "width": 1094,
+      "height": 1091,
+      "bytes": 63830,
+      "sha256": "c1cddb34417553fb638dfe8de1e0bfed3d19882e0663fab0277de93353b3b28c"
+    },
+    {
+      "id": "8700775207",
+      "types": [
+        "Medium"
+      ],
+      "comment": "",
+      "width": 1426,
+      "height": 1444,
+      "bytes": 570745,
+      "sha256": "5620e294887c9f79d5d64ce16cac13b5809433e7fbe6fe7e97029099181e5f29"
+    },
+    {
+      "id": "16949680178",
+      "types": [
+        "Matrix/Runout"
+      ],
+      "comment": "Matrix disc 2, mirrored",
+      "width": 1089,
+      "height": 1095,
+      "bytes": 66930,
+      "sha256": "68ec2511338f4da52df739ef35c89aa93c883ccfe8654cec049e460c4548539c"
+    },
+    {
+      "id": "8700611547",
+      "types": [
+        "Back",
+        "Spine"
+      ],
+      "comment": "",
+      "width": 1761,
+      "height": 1372,
+      "bytes": 313163,
+      "sha256": "e901c789cd25c60f98b68f5aefa1f155e0d14129254720a89db640745a49d4f2"
+    },
+    {
+      "id": "16949807902",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Booklet, pages 12 and 1",
+      "width": 5711,
+      "height": 2821,
+      "bytes": 980237,
+      "sha256": "a5c3c47e5dbf3c39d58659f93d7476dc922ebd523b8ccbdbd6af8efd70e7e384"
+    },
+    {
+      "id": "16949809596",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Booklet, pages 2 and 3",
+      "width": 5701,
+      "height": 2816,
+      "bytes": 911876,
+      "sha256": "92ff1e6a40f10c415a772c0c668b5edf7623ff5a90a0b3c41ae5bdbed8fdc40d"
+    },
+    {
+      "id": "16949811178",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Booklet, pages 4 and 5",
+      "width": 5695,
+      "height": 2818,
+      "bytes": 1444792,
+      "sha256": "d6ef6443119d2067155f448eb89856bcdd22e3e23f3c0d84492357f46edd64da"
+    },
+    {
+      "id": "16949813218",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Booklet, pages 6 and 7",
+      "width": 5681,
+      "height": 2807,
+      "bytes": 2131819,
+      "sha256": "a9283680660fe2e4536b816ebad3568ebd02dd5b6f8d4c8081f7f19df724b10a"
+    },
+    {
+      "id": "16949815790",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Booklet, pages 8 and 9",
+      "width": 5690,
+      "height": 2807,
+      "bytes": 1473247,
+      "sha256": "476c33f611d8f153c9f56fbaa3e8cde5f4fdf2810d93c90044caaa01f11bb3ee"
+    },
+    {
+      "id": "16949817780",
+      "types": [
+        "Booklet"
+      ],
+      "comment": "Booklet, pages 10 and 11",
+      "width": 5696,
+      "height": 2809,
+      "bytes": 1690308,
+      "sha256": "d1734df8972f87823d167ea2948a8a5ec360664beab92e98d6b232589391698b"
+    }
+  ],
+  "edition": "Harvest UK 1985 CDS 7 46036 8",
+  "order": "12/1 outer; 2/3,4/5,6/7,8/9,10/11 inner",
+  "tray": "No separate tray archived; renderer fallback",
+  "spineCrop": "Right printed spine of front scan, manually inspected: x=1690–1762, height=1374",
+  "status": "Candidate textures staged; double-CD selection prototype; physical geometry review and publication pending.",
+  "reviewArtifact": 16517377380
+}

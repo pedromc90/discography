@@ -3214,6 +3214,19 @@ export class GalleryScene {
   // Puts a disc scan and a cover on a case, or the generated art where one is missing: the disc's
   // print (the disc found in the scan off the main thread) uploaded in a frame of its own, then
   // the cover, which the booklet takes as its outer page. False if the case went meanwhile.
+  async selectPhysicalDisc(number: 1 | 2) {
+    const index = this.opened;
+    const item = this.cases[index], album = this.albums[index];
+    if (!item || !album?.disc2 || this.listening >= 0 || this.reading >= 0 || this.viewBusy()) return false;
+    const scan = await this.loadImage(number === 2 ? album.disc2 : album.disc, 'high');
+    if (!scan) return false;
+    const crop = await locateDisc(scan);
+    if (item.disposed || this.opened !== index || this.listening >= 0 || this.viewBusy()) return false;
+    item.artSmall = false;
+    await this.upload(this.setArt(item.disc, scan, crop));
+    return true;
+  }
+
   private async applyArt(item: JewelCase, scan: HTMLImageElement | null, cover: HTMLImageElement | null, fallback: HTMLCanvasElement | null) {
     const crop = scan ? await locateDisc(scan) : null;
     if (item.disposed) return false;
