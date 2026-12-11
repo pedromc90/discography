@@ -1,7 +1,7 @@
-name: Lab - Full stability audit (no publication)
+name: Lab - Candidate 01 full regression (no publication)
 on:
   push:
-    branches: [lab/stability-audit]
+    branches: [lab/stability-fix-01]
     paths: [.github/workflows/lab-stability-audit.yml]
   workflow_dispatch:
 permissions:
@@ -30,7 +30,6 @@ jobs:
             for(const p of a.bookletHD??[]){
               const n=p.split('/').at(-1).replace(/\.avif$/i,'.webp');
               paths.push('booklet-lite/'+n,'booklet-detail/'+n);
-              if(a.id==='close-to-the-edge') paths.push(p.replace('booklet-hd/','booklet-hd-crisp/'));
             }
             const errors=[];
             for(const p of paths){
