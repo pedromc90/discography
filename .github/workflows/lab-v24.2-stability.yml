@@ -1,0 +1,246 @@
+name: Lab v24.2 - Single CD and stable booklet
+on:
+  push:
+    branches: [lab/v24.2-booklet-stability]
+    paths: [.github/workflows/lab-v24.2-stability.yml]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: discoteca-github-pages
+  cancel-in-progress: false
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Simplify The Wall and prepare lightweight previews for every complete booklet
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re,json
+          def edit(path, pairs=(), regex=()):
+              p=Path(path); s=p.read_text()
+              for old,new in pairs:
+                  assert s.count(old)==1,(path,old,s.count(old))
+                  s=s.replace(old,new)
+              for old,new in regex:
+                  s,n=re.subn(old,lambda m:new,s,flags=re.S)
+                  assert n==1,(path,old,n)
+              p.write_text(s)
+          edit('src/main.tsx', [
+              ('if (!busy() && !discSwitching()) scene?.insert();','if (!busy()) scene?.insert();'),
+              ("""    if (spotify.ready()) {
+              const offset=kind==='play'&&selected().discTrackStarts&&discStartPending?selected().discTrackStarts![physicalDisc()-1]:undefined;
+              spotify.button(kind,id,offset);
+              if(offset!==undefined)discStartPending=false;
+            }""".replace('\n              ','\n    ').replace('\n            }','\n  }'), '    if (spotify.ready()) spotify.button(kind, id);')
+          ],[
+              (r'  const \[physicalDisc,setPhysicalDisc\].*?  const \[readerOpen, setReaderOpen\]', '  const [readerOpen, setReaderOpen]'),
+              (r'\s*<Show when=\{caseActions\(\) && selected\(\)\.disc2\}>.*?</Show>', '')
+          ])
+          edit('src/collection.ts',[
+              ('  disc2?: string;\n  disc2Small?: string;\n  discTrackStarts?: number[];\n',''),
+              ('        disc2: resolve(album.disc2),\n        disc2Small: resolve(album.disc2Small),\n','')
+          ])
+          edit('src/spotify.ts',[
+              ('async function apiPlay(albumId:string,offset=0){','async function apiPlay(albumId:string){'),
+              ('offset:{position:offset}','offset:{position:0}'),
+              ('function button(kind:PlayerButton,albumId:string,offset?:number){','function button(kind:PlayerButton,albumId:string){'),
+              ('if(offset===undefined&&current&&','if(current&&'),
+              ('else await apiPlay(albumId,offset??0);','else await apiPlay(albumId);')
+          ])
+          edit('src/scene.ts',regex=[(r'  async selectPhysicalDisc\(number: 1 \| 2\) \{.*?\n  \}\n\n','')])
+          # Keep both archival disc images on disk, but only CD1 is represented in the app.
+          p=Path('public/albums/collection.json'); c=json.loads(p.read_text())
+          a=next(a for a in c['albums'] if a['id']=='the-wall')
+          for k in ['disc2','disc2Small','discTrackStarts']: a.pop(k,None)
+          assert len(a['tracks'])==26 and len(a['bookletHD'])==12
+          p.write_text(json.dumps(c,indent=2,ensure_ascii=False)+'\n')
+          PY
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,mkdir} from 'node:fs/promises';
+          import sharp from 'sharp';
+          const c=JSON.parse(await readFile('public/albums/collection.json','utf8'));
+          for(const a of c.albums){
+            if(!a.bookletHD?.length)continue;
+            const root='public/albums/'+a.id;
+            await mkdir(root+'/booklet-lite',{recursive:true});
+            for(const p of a.bookletHD){
+              const source=root+'/'+(a.id==='close-to-the-edge'?p.replace('booklet-hd/','booklet-hd-crisp/'):p);
+              const name=p.split('/').at(-1).replace(/\.avif$/i,'.webp');
+              await sharp(source).resize(640,640,{fit:'inside',withoutEnlargement:true}).webp({quality:80,effort:5}).toFile(root+'/booklet-lite/'+name);
+              const m=await sharp(root+'/booklet-lite/'+name).metadata();
+              assert.ok(m.width<=640 && m.height<=640);
+            }
+            console.log('LITE',a.id,a.bookletHD.length);
+          }
+          JS
+      - name: Bound decoded images and GPU allocations during booklet reading
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('src/main.tsx'); s=p.read_text()
+          a=s.index('    const hd = Promise.all(album.bookletHD.map(async src => {')
+          b=s.index('    return hd;',a)+len('    return hd;')
+          s=s[:a]+'''    // Small pages are the opening path; retain no decoded full-book cache.
+              // Decode at most three pages concurrently, not twenty.
+              const urls = album.bookletHD;
+              return (async (): Promise<PageSource[]> => {
+                const pages: PageSource[] = [];
+                for (let start=0; start<urls.length; start+=3) {
+                  const batch=await Promise.all(urls.slice(start,start+3).map(async src => {
+                    const lite=src.replace(/\\/booklet-hd(?:-crisp)?\\//, '/booklet-lite/').replace(/\\.avif$/i,'.webp');
+                    const image=await loadImage(lite).catch(()=>loadImage(src.replace('/booklet-hd-crisp/', '/booklet-preview-crisp/').replace('/booklet-hd/', '/booklet-preview/')));
+                    const canvas=document.createElement('canvas');
+                    canvas.width=canvas.height=640;
+                    canvas.getContext('2d')!.drawImage(image,0,0,640,640);
+                    return canvas as PageSource;
+                  }));
+                  pages.push(...batch);
+                }
+                return pages;
+              })();'''+s[b:]
+          p.write_text(s)
+          p=Path('src/scene.ts');s=p.read_text()
+          def sub(old,new):
+              global s
+              assert s.count(old)==1,(old,s.count(old))
+              s=s.replace(old,new)
+          sub('texture.minFilter = THREE.LinearMipmapNearestFilter;\n          texture.magFilter = THREE.LinearFilter;', 'texture.generateMipmaps = false;\n          texture.minFilter = THREE.LinearFilter;\n          texture.magFilter = THREE.LinearFilter;')
+          sub('if (!texture || this.touch) continue;', 'if (!texture || this.touch || this.bookletSingle) continue;')
+          sub('      item.bookletTextures.forEach((texture) => texture.dispose());\n      item.bookletTextures = made.flatMap', '      if (gone()) { made.forEach(entry=>entry.texture?.dispose()); return; }\n      item.bookletTextures.forEach((texture) => texture.dispose());\n      item.bookletTextures = made.flatMap')
+          sub("    const item = this.cases[this.reading];\n    this.reading = -1;\n    this.disposeMagazine();", """    const item = this.cases[this.reading];
+              const hadHD = Boolean(item && this.albums[this.reading]?.bookletHD?.length);
+              this.reading = -1;
+              this.disposeMagazine();
+              if(item && hadHD) {
+                // Reset the closed physical booklet to its covers and lightweight blank paper.
+                // Drop references and dispose all decoded interior textures, including failed/pending opens.
+                const old=item.bookletTextures;
+                const blank=Object.assign(document.createElement('canvas'),{width:2,height:2});
+                const pages:PageSource[]=Array.from({length:item.bookletSources.length},()=>blank);
+                pages[0]=item.prints.cover.map ?? blank;
+                pages[pages.length-1]=item.prints.bookletBack.map ?? blank;
+                item.bookletSources=pages;
+                item.bookletLoaded=false;
+                item.bookletHDLoaded=false;
+                item.bookletTextures=[];
+                item.bookletModel.update({pages,preload:pages.length});
+                old.forEach(t=>t.dispose());
+              }""".replace('\n              ','\n    '))
+          sub('if (!item?.bookletHDLoaded || !urls || !this.bookletShown || this.closingBooklet) return;', 'if (!item?.bookletHDLoaded || !urls || !this.bookletShown || this.closingBooklet) return;')
+          sub('if (!this.hdActive.has(texture)) targets.push({texture,url:urls[n]});', """if (!this.hdActive.has(texture)) {
+                // Phones fetch only the 1536px detail asset, never decode a 4K master.
+                const url=(this.touch||this.bookletSingle)?urls[n].replace('/booklet-hd-crisp/','/booklet-preview-crisp/').replace('/booklet-hd/','/booklet-preview/'):urls[n];
+                targets.push({texture,url});
+              }""")
+          sub('          texture.minFilter = THREE.LinearMipmapNearestFilter;\n          texture.magFilter = THREE.LinearFilter;','          texture.generateMipmaps = false;\n          texture.minFilter = THREE.LinearFilter;\n          texture.magFilter = THREE.LinearFilter;')
+          sub('let ratio = crispBooklet ? nativeDpr : Math.min(nativeDpr, width <= 767 ? C.pixelRatioNarrow : C.pixelRatioWide);','let ratio = crispBooklet ? Math.min(nativeDpr, this.touch || this.bookletSingle ? 2 : C.pixelRatioWide) : Math.min(nativeDpr, width <= 767 ? C.pixelRatioNarrow : C.pixelRatioWide);')
+          sub('const effective = crispBooklet ? ratio : ratio * QUALITY[this.quality];','const effective = ratio * QUALITY[this.quality];')
+          sub('    if (this.bookletShown && Boolean(this.albums[this.reading]?.bookletHD?.length)) return;\n','')
+          # Avoid decoding the 4096px rear page merely to show the closed lid.
+          sub('this.loadImage(album.bookletBack)]','this.loadImage(album.bookletHD?.at(-1)?.replace(/\\/booklet-hd(?:-crisp)?\\//,\'/booklet-lite/\').replace(/\\.avif$/i,\'.webp\') ?? album.bookletBack)]')
+          p.write_text(s)
+          PY
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install chromium
+      - name: Start test server
+        run: |
+          npm run dev >/tmp/discoteca-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5173/ >/dev/null
+      - name: Test actual booklet clicks, page turns, close and reopen, and mobile texture budget
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']});
+          try{
+            for(const [id,count,width,height,dpr,mobile] of [['the-wall',12,390,844,3,true],['misplaced-childhood',20,390,844,3,true],['the-wall',12,1024,768,2,false]]){
+              const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr,hasTouch:mobile,isMobile:mobile});
+              const errors=[],masters=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/booklet-hd(?:-crisp)?\//.test(r.url()))masters.push(r.url());});
+              await page.goto('http://127.0.0.1:5173/#/'+id+'/open');
+              await page.waitForFunction(()=>window.scene?.ready&&window.scene.opened>=0&&!window.scene.viewBusy(),undefined,{timeout:180000});
+              assert.equal(await page.locator('.physical-disc-selector').count(),0);
+              for(let cycle=0;cycle<(mobile?2:1);cycle++){
+                const start=Date.now();
+                await page.getByRole('button',{name:'Booklet',exact:true}).click({timeout:120000});
+                await page.waitForFunction(n=>window.scene?.bookletShown&&window.scene.magazine?.pageCount===n&&!window.scene.viewBusy(),count,{timeout:180000});
+                console.log('OPEN_MS',id,width,cycle,Date.now()-start);
+                const details=await page.evaluate(()=>{const s=window.scene;return {pages:s.cases[s.reading].bookletSources.map(t=>t.image?.width),dpr:s.renderer.getPixelRatio(),visible:s.magazine.visiblePages};});
+                if(mobile){assert.ok(details.dpr<=2);assert.ok(details.pages.every(n=>n<=1536));}
+                for(let i=0;i<3;i++){
+                  await page.waitForFunction(()=>!window.scene.magazine.turning,undefined,{timeout:120000});
+                  const prev=await page.evaluate(()=>window.scene.magazine.page);
+                  await page.getByRole('button',{name:'Next booklet pages',exact:true}).click({timeout:120000});
+                  await page.waitForFunction(p=>window.scene.magazine.page!==p&&!window.scene.magazine.turning,prev,{timeout:120000});
+                }
+                await page.screenshot({path:'/tmp/booklet-'+id+'-'+width+'-'+cycle+'.png'});
+                await page.evaluate(()=>window.scene.closeBooklet());
+                await page.waitForFunction(()=>window.scene.reading<0&&!window.scene.viewBusy(),undefined,{timeout:180000});
+                assert.equal(await page.evaluate(()=>window.scene.cases[window.scene.opened].bookletTextures.length),0);
+                assert.equal(await page.evaluate(()=>window.scene.hdActive.size),0);
+              }
+              if(mobile)assert.deepEqual(masters,[],'no 4K master downloads on mobile');
+              assert.deepEqual(errors,[]);
+              console.log('PASS booklet repeated open, turns and release',id,width,height);
+              await page.close();
+            }
+          }finally{await browser.close();}
+          JS
+      - name: Verify existing assets and complete album track list
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';import {readFile,access} from 'node:fs/promises';import {execFileSync} from 'node:child_process';
+          const prev=JSON.parse(execFileSync('git',['show','HEAD:public/albums/collection.json'],{encoding:'utf8'}));
+          const now=JSON.parse(await readFile('public/albums/collection.json','utf8'));
+          for(const a of now.albums){
+            const before=prev.albums.find(x=>x.id===a.id);
+            if(a.id!=='the-wall')assert.deepEqual(a,before);
+            else{assert.deepEqual(a.tracks,before.tracks);assert.equal(a.tracks.length,26);assert.ok(!a.disc2&&!a.discTrackStarts);}
+            for(const p of a.bookletHD??[])await access('dist/albums/'+a.id+'/'+p);
+          }
+          assert.equal(prev.albums.length,now.albums.length);
+          JS
+          git diff --exit-code -- public/shelf-motion public/albums ':!public/albums/collection.json'
+      - name: Save and promote tested fix to the Lab only
+        run: |
+          git config user.name "discoteca-lab[bot]"
+          git config user.email "discoteca-lab[bot]@users.noreply.github.com"
+          git add src/main.tsx src/scene.ts src/collection.ts src/spotify.ts public/albums/collection.json
+          git add -f public/albums/*/booklet-lite/*.webp
+          git commit -m "Lab v24.2: single CD UI; low-memory progressive booklet and texture release"
+          git push origin HEAD:lab/v24.2-booklet-stability
+          git push origin HEAD:lab/github-pages
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v24.2-booklet-diagnostics
+          path: |
+            /tmp/discoteca-vite.log
+            /tmp/booklet-*.png
+          retention-days: 14
+  deploy:
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
