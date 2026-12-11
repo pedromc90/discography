@@ -1,4 +1,4 @@
-name: Lab - Candidate 01 full regression (no publication)
+name: Lab - Candidate 02 animation and cache regression (no publication)
 on:
   push:
     branches: [lab/stability-fix-01]
@@ -118,7 +118,7 @@ jobs:
               page.on('pageerror',e=>row.errors.push('JS '+e.message));
               page.on('crash',()=>row.errors.push('browser crashed'));
               page.on('requestfailed',r=>{if(r.url().includes('/albums/'))row.events.push('asset request failed: '+r.url()+' '+r.failure()?.errorText);});
-              page.on('response',r=>{if(r.url().includes('/albums/')&&(!r.ok()||((/\.(webp|avif|png|jpe?g)(\?|$)/i.test(r.url()))&&!(r.headers()['content-type']||'').startsWith('image/'))))row.errors.push('asset '+r.status()+' '+r.url());});
+              page.on('response',r=>{if(r.url().includes('/albums/')&&r.status()!==304&&(!r.ok()||((/\.(webp|avif|png|jpe?g)(\?|$)/i.test(r.url()))&&!(r.headers()['content-type']||'').startsWith('image/'))))row.errors.push('asset '+r.status()+' '+r.url());});
               await page.addInitScript(()=>{window.auditLosses=0;document.addEventListener('webglcontextlost',()=>window.auditLosses++,true);});
               async function step(name,fn){const start=Date.now();try{const result=await fn();row.steps.push({name,ok:true,ms:Date.now()-start,result});}catch(e){row.steps.push({name,ok:false,ms:Date.now()-start,error:String(e.message).slice(0,1800)});}console.log(id,JSON.stringify(row.steps.at(-1)));await save();}
               await step('direct-open',async()=>{await page.goto(base+'#/'+id+'/open');await ready(page);return lighting(page);});
@@ -133,13 +133,13 @@ jobs:
                   await step('insert-normal',async()=>{await page.getByRole('button',{name:'Listen',exact:true}).click({timeout:60000});await page.waitForFunction(()=>window.scene.seated&&!window.scene.viewBusy(),undefined,{timeout:180000});return lighting(page);});
                 }
               }
-              await step('reload-listen-route',async()=>{await page.goto(base+'#/'+id+'/listen');await page.reload();await ready(page);await page.waitForFunction(()=>window.scene.seated&&!window.scene.viewBusy(),undefined,{timeout:180000});return lighting(page);});
+              await step('reload-listen-route',async()=>{await page.goto(base+'#/'+id+'/listen',{waitUntil:'domcontentloaded',timeout:90000});await page.reload({waitUntil:'domcontentloaded',timeout:90000});await ready(page);await page.waitForFunction(()=>window.scene.seated&&!window.scene.viewBusy(),undefined,{timeout:180000});return lighting(page);});
               await step('eject',async()=>{await page.evaluate(()=>window.scene.eject());await page.waitForFunction(()=>window.scene.listening<0&&!window.scene.viewBusy(),undefined,{timeout:180000});return lighting(page);});
               if(['script-for-a-jesters-tear','the-wall'].includes(id))await step('oauth-callback-mocked',async()=>{
                 await page.route('https://accounts.spotify.com/api/token',r=>r.fulfill({status:200,json:{access_token:'audit-only-fake-token',expires_in:3600}}));
                 await page.route('https://sdk.scdn.co/spotify-player.js',r=>r.fulfill({status:200,contentType:'application/javascript',body:'window.Spotify={Player:class{constructor(){this.handlers={}} addListener(e,f){this.handlers[e]=f;return true} async connect(){this.handlers.ready?.({device_id:"mock"});return true} disconnect(){} async pause(){} async activateElement(){} async getCurrentState(){return null} async resume(){} async nextTrack(){} async previousTrack(){}}};window.onSpotifyWebPlaybackSDKReady?.();'}));
                 await page.evaluate(id=>sessionStorage.setItem('discoteca.spotify.auth.v1',JSON.stringify({verifier:'audit-verifier',state:'audit-state',hash:'#/'+id+'/listen'})),id);
-                await page.goto(base+'?code=audit-code&state=audit-state');
+                await page.goto(base+'?code=audit-code&state=audit-state',{waitUntil:'domcontentloaded',timeout:90000});
                 await ready(page);await page.waitForFunction(()=>window.scene.seated&&!window.scene.viewBusy(),undefined,{timeout:180000});
                 assert.equal(await page.evaluate(()=>location.hash),'#/'+id+'/listen');assert.equal(await page.evaluate(()=>location.search),'');
                 return lighting(page);
@@ -148,6 +148,7 @@ jobs:
               await page.close();await save();
             }
           }finally{await browser.close();await save();}
+          for(const a of report) console.log('SUMMARY',a.id,JSON.stringify({errors:a.errors,contextLosses:a.contextLosses,failed:a.steps.filter(s=>!s.ok)}));
           if(report.some(a=>a.errors.length||a.contextLosses||a.steps.some(s=>!s.ok))) process.exitCode=1;
           JS
       - uses: actions/upload-artifact@v4
