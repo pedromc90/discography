@@ -1,0 +1,74 @@
+name: Lab - Hemispheres original CD source review
+on:
+  push:
+    branches: [lab/hemispheres]
+    paths: [.github/workflows/lab-hemispheres-source.yml]
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow requests
+      - name: Fetch actual archival scans and prepare labelled contact sheets
+        run: |
+          python - <<'PY'
+          import requests,json,time,os,io,hashlib
+          from PIL import Image,ImageOps,ImageDraw
+          from pathlib import Path
+          ids=['a54396ff-df57-410e-a625-025e4bf759f1','ec88b570-705e-4d52-8c84-f7fba152b30e','3d82b40b-aed4-4658-a774-1b53f329b728']
+          s=requests.Session()
+          s.headers['User-Agent']='DiscotecaLab/1.0 (personal CD archive review; GitHub pedromc90/discography)'
+          def get(url):
+              for attempt in range(3):
+                  try:
+                      r=s.get(url,timeout=45);r.raise_for_status();return r
+                  except requests.RequestException:
+                      if attempt==2:raise
+                      time.sleep(3)
+          report=[]
+          for rid in ids:
+              root=Path('sources')/rid;root.mkdir(parents=True,exist_ok=True)
+              try:
+                  a=get('https://coverartarchive.org/release/'+rid).json()
+                  (root/'archive.json').write_text(json.dumps(a,indent=2))
+                  release=get('https://musicbrainz.org/ws/2/release/'+rid+'?inc=labels+recordings+release-groups&fmt=json').json()
+                  (root/'release.json').write_text(json.dumps(release,indent=2))
+                  rows=[];thumbs=[]
+                  for item in a['images']:
+                      if not item.get('approved',True):continue
+                      imgid=str(item['id'])
+                      data=get(item['image'].replace('http://','https://')).content
+                      im=ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert('RGB')
+                      filename=imgid+'.png'
+                      im.save(root/filename)
+                      rows.append(dict(id=imgid,types=item['types'],comment=item.get('comment',''),width=im.width,height=im.height,sha256=hashlib.sha256(data).hexdigest(),file=filename))
+                      thumb=im.copy();thumb.thumbnail((640,400));thumbs.append((thumb,rows[-1]))
+                  (root/'dimensions.json').write_text(json.dumps(rows,indent=2))
+                  if thumbs:
+                      sheet=Image.new('RGB',(1320,470*((len(thumbs)+1)//2)),'#ffffff');d=ImageDraw.Draw(sheet)
+                      for i,(im,row) in enumerate(thumbs):
+                          x=(i%2)*660;y=(i//2)*470
+                          sheet.paste(im,(x+(640-im.width)//2,y))
+                          d.text((x+5,y+405),f"{row['id']} {','.join(row['types'])} {row['width']}x{row['height']}",fill='black')
+                          d.text((x+5,y+427),row['comment'][:95],fill='black')
+                      sheet.save(root/'contact-sheet.jpg',quality=88)
+                  report.append(dict(release=rid,country=release.get('country'),date=release.get('date'),labels=release.get('label-info'),images=rows))
+                  print('ARCHIVE',rid,release.get('country'),json.dumps(rows,ensure_ascii=False))
+              except Exception as e:
+                  report.append(dict(release=rid,error=str(e)));print('UNAVAILABLE',rid,str(e))
+              time.sleep(1.2)
+          Path('sources/report.json').write_text(json.dumps(report,indent=2))
+          assert any(any('Front' in i['types'] for i in a.get('images',[])) and any('Medium' in i['types'] for i in a.get('images',[])) and any('Back' in i['types'] for i in a.get('images',[])) for a in report),'No complete physical edition found'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hemispheres-original-source-review
+          path: sources
+          retention-days: 14
