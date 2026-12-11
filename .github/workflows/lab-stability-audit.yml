@@ -1,0 +1,175 @@
+name: Lab - Full stability audit (no publication)
+on:
+  push:
+    branches: [lab/stability-audit]
+    paths: [.github/workflows/lab-stability-audit.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  asset-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Validate every referenced image and catalog track
+        run: |
+          node --input-type=module <<'JS'
+          import {readFile,writeFile,access} from 'node:fs/promises';
+          import sharp from 'sharp';
+          const c=JSON.parse(await readFile('public/albums/collection.json','utf8'));
+          const report=[];
+          for(const a of c.albums){
+            const root='dist/albums/'+a.id+'/';
+            const paths=[...new Set([a.cover,a.coverSmall,a.disc,a.discSmall,a.back,a.bookletBack,...a.bookletHD??[],...a.bookletScans??[]].filter(Boolean))];
+            for(const p of a.bookletHD??[]){
+              const n=p.split('/').at(-1).replace(/\.avif$/i,'.webp');
+              paths.push('booklet-lite/'+n,'booklet-detail/'+n);
+              if(a.id==='close-to-the-edge') paths.push(p.replace('booklet-hd/','booklet-hd-crisp/'));
+            }
+            const errors=[];
+            for(const p of paths){
+              try{const m=await sharp(root+p).metadata();if(!m.width||!m.height)throw Error('no dimensions');}
+              catch(e){errors.push({path:p,error:String(e.message)});}
+            }
+            report.push({id:a.id,tracks:a.tracks?.length??0,pages:a.bookletPageCount,assets:paths.length,errors});
+          }
+          console.log(JSON.stringify(report,null,2));
+          await writeFile('asset-audit.json',JSON.stringify(report,null,2));
+          if(report.some(a=>a.errors.length)) process.exitCode=1;
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: asset-audit
+          path: asset-audit.json
+  interaction-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - engine: chromium
+            viewport: mobile
+            group: 1
+            albums: rush-2112,close-to-the-edge,permanent-waves
+          - engine: chromium
+            viewport: mobile
+            group: 2
+            albums: crime-of-the-century,misplaced-childhood,script-for-a-jesters-tear
+          - engine: chromium
+            viewport: mobile
+            group: 3
+            albums: breakfast-in-america,wish-you-were-here,the-wall
+          - engine: chromium
+            viewport: desktop
+            group: 4
+            albums: script-for-a-jesters-tear,the-wall
+          - engine: webkit
+            viewport: mobile
+            group: 5
+            albums: script-for-a-jesters-tear,the-wall
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Start isolated test server
+        run: |
+          npm run dev >/tmp/discoteca-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5173/ >/dev/null
+      - name: Record full interaction and timing report
+        env:
+          ENGINE: ${{ matrix.engine }}
+          VIEWPORT: ${{ matrix.viewport }}
+          ALBUMS: ${{ matrix.albums }}
+        run: |
+          mkdir -p audit
+          node --input-type=module <<'JS'
+          import {chromium,webkit} from 'playwright';
+          import {readFile,writeFile} from 'node:fs/promises';
+          import assert from 'node:assert/strict';
+          const c=JSON.parse(await readFile('public/albums/collection.json','utf8'));
+          const mobile=process.env.VIEWPORT==='mobile';
+          const browser=await (process.env.ENGINE==='webkit'?webkit:chromium).launch(process.env.ENGINE==='chromium'?{headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']}:{headless:true});
+          const base='http://127.0.0.1:5173/';
+          const report=[];
+          const save=()=>writeFile('audit/report.json',JSON.stringify(report,null,2));
+          const lighting=page=>page.evaluate(()=>{const s=window.scene,i=s.cases[s.listening>=0?s.listening:s.opened];return{opened:s.opened,listen:s.listen,seated:s.seated,read:s.read,artLoaded:i?.artLoaded,artSmall:i?.artSmall,insertReady:i?.insertReady,discShade:i?.disc.shade.value,environment:s.scene.environmentIntensity,key:s.keyLight.intensity,fill:s.fillLight.intensity,ambient:s.ambientLight.intensity,discEnvironment:i?.disc.materials.map(m=>m.envMapIntensity),dpr:s.renderer.getPixelRatio(),gpuTextures:s.renderer.info.memory.textures,triangles:s.renderer.info.render.triangles,draws:s.renderer.info.render.calls};});
+          const ready=page=>page.waitForFunction(()=>window.scene?.ready&&window.scene.opened>=0&&!window.scene.viewBusy(),undefined,{timeout:180000});
+          try{
+            for(const id of process.env.ALBUMS.split(',')){
+              const a=c.albums.find(a=>a.id===id);
+              const row={id,engine:process.env.ENGINE,viewport:process.env.VIEWPORT,events:[],errors:[],steps:[]};report.push(row);
+              const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1024,height:768},deviceScaleFactor:mobile?3:2,hasTouch:mobile,isMobile:mobile});
+              page.on('pageerror',e=>row.errors.push('JS '+e.message));
+              page.on('crash',()=>row.errors.push('browser crashed'));
+              page.on('requestfailed',r=>{if(r.url().includes('/albums/'))row.events.push('asset request failed: '+r.url()+' '+r.failure()?.errorText);});
+              page.on('response',r=>{if(r.url().includes('/albums/')&&(!r.ok()||((/\.(webp|avif|png|jpe?g)(\?|$)/i.test(r.url()))&&!(r.headers()['content-type']||'').startsWith('image/'))))row.errors.push('asset '+r.status()+' '+r.url());});
+              await page.addInitScript(()=>{window.auditLosses=0;document.addEventListener('webglcontextlost',()=>window.auditLosses++,true);});
+              async function step(name,fn){const start=Date.now();try{const result=await fn();row.steps.push({name,ok:true,ms:Date.now()-start,result});}catch(e){row.steps.push({name,ok:false,ms:Date.now()-start,error:String(e.message).slice(0,1800)});}console.log(id,JSON.stringify(row.steps.at(-1)));await save();}
+              await step('direct-open',async()=>{await page.goto(base+'#/'+id+'/open');await ready(page);return lighting(page);});
+              if(row.steps.at(-1).ok){
+                await step('booklet-open-click',async()=>{await page.getByRole('button',{name:'Booklet',exact:true}).click({timeout:60000});await page.waitForFunction(n=>window.scene.bookletShown&&window.scene.magazine?.pageCount===n,a.bookletPageCount,{timeout:180000});return page.evaluate(()=>({pages:window.scene.magazine.pageCount,visible:window.scene.magazine.visiblePages,textures:window.scene.renderer.info.memory.textures}));});
+                if(row.steps.at(-1).ok){
+                  await step('turn-first-three-pages',async()=>{const timings=[];for(let k=0;k<Math.min(3,a.bookletPageCount-1);k++){await page.waitForFunction(()=>!window.scene.magazine.turning);const prev=await page.evaluate(()=>window.scene.magazine.page),t=Date.now();await page.getByRole('button',{name:'Next booklet pages',exact:true}).click({timeout:60000});await page.waitForFunction(p=>window.scene.magazine.page!==p&&!window.scene.magazine.turning,prev,{timeout:90000});timings.push(Date.now()-t);if(await page.getByRole('button',{name:'Next booklet pages',exact:true}).isDisabled())break;}return timings;});
+                  await step('last-page',async()=>{await page.evaluate(n=>window.scene.turnTo(n),a.bookletPageCount-1);await page.waitForFunction(n=>window.scene.magazine.visiblePages.includes(n)&&!window.scene.magazine.turning,a.bookletPageCount-1,{timeout:90000});return page.evaluate(()=>window.scene.magazine.visiblePages);});
+                  await step('close-release',async()=>{await page.evaluate(()=>window.scene.closeBooklet());await page.waitForFunction(()=>window.scene.reading<0&&!window.scene.viewBusy(),undefined,{timeout:180000});return page.evaluate(()=>({retained:window.scene.cases[window.scene.opened].bookletTextures.length,hd:window.scene.hdActive.size,contextLosses:window.auditLosses}));});
+                }
+                if(await page.evaluate(()=>window.scene.reading<0).catch(()=>false)){
+                  await step('insert-normal',async()=>{await page.getByRole('button',{name:'Listen',exact:true}).click({timeout:60000});await page.waitForFunction(()=>window.scene.seated&&!window.scene.viewBusy(),undefined,{timeout:180000});return lighting(page);});
+                }
+              }
+              await step('reload-listen-route',async()=>{await page.goto(base+'#/'+id+'/listen');await page.reload();await ready(page);await page.waitForFunction(()=>window.scene.seated&&!window.scene.viewBusy(),undefined,{timeout:180000});return lighting(page);});
+              await step('eject',async()=>{await page.evaluate(()=>window.scene.eject());await page.waitForFunction(()=>window.scene.listening<0&&!window.scene.viewBusy(),undefined,{timeout:180000});return lighting(page);});
+              if(['script-for-a-jesters-tear','the-wall'].includes(id))await step('oauth-callback-mocked',async()=>{
+                await page.route('https://accounts.spotify.com/api/token',r=>r.fulfill({status:200,json:{access_token:'audit-only-fake-token',expires_in:3600}}));
+                await page.route('https://sdk.scdn.co/spotify-player.js',r=>r.fulfill({status:200,contentType:'application/javascript',body:'window.Spotify={Player:class{constructor(){this.handlers={}} addListener(e,f){this.handlers[e]=f;return true} async connect(){this.handlers.ready?.({device_id:"mock"});return true} disconnect(){} async pause(){} async activateElement(){} async getCurrentState(){return null} async resume(){} async nextTrack(){} async previousTrack(){}}};window.onSpotifyWebPlaybackSDKReady?.();'}));
+                await page.evaluate(id=>sessionStorage.setItem('discoteca.spotify.auth.v1',JSON.stringify({verifier:'audit-verifier',state:'audit-state',hash:'#/'+id+'/listen'})),id);
+                await page.goto(base+'?code=audit-code&state=audit-state');
+                await ready(page);await page.waitForFunction(()=>window.scene.seated&&!window.scene.viewBusy(),undefined,{timeout:180000});
+                assert.equal(await page.evaluate(()=>location.hash),'#/'+id+'/listen');assert.equal(await page.evaluate(()=>location.search),'');
+                return lighting(page);
+              });
+              row.contextLosses=await page.evaluate(()=>window.auditLosses).catch(()=>null);
+              await page.close();await save();
+            }
+          }finally{await browser.close();await save();}
+          if(report.some(a=>a.errors.length||a.contextLosses||a.steps.some(s=>!s.ok))) process.exitCode=1;
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: interaction-${{ matrix.engine }}-${{ matrix.viewport }}-${{ matrix.group }}
+          path: |
+            audit/report.json
+            /tmp/discoteca-vite.log
+          retention-days: 30
+  shelf-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install chromium
+      - run: |
+          npm run dev >/tmp/discoteca-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          NEW_ALBUM_ID=script-for-a-jesters-tear node scripts/check-album-addition.mjs
