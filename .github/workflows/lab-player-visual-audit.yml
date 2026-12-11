@@ -1,0 +1,104 @@
+name: Lab - Visual player and Spotify restoration audit (no publication)
+on:
+  push:
+    branches: [lab/stability-fix-01]
+    paths: [.github/workflows/lab-player-visual-audit.yml]
+permissions:
+  contents: read
+jobs:
+  player-visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, chromium]
+        album: [script-for-a-jesters-tear, the-wall]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Start isolated server
+        run: |
+          npm run dev > /tmp/discoteca-visual-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5173/ >/dev/null
+      - name: Compare rendered disc after insertion, reload and Spotify callback
+        env:
+          ENGINE: ${{ matrix.engine }}
+          ALBUM: ${{ matrix.album }}
+        run: |
+          mkdir -p visual
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium,webkit} from 'playwright';
+          import {writeFile} from 'node:fs/promises';
+          import sharp from 'sharp';
+          const id=process.env.ALBUM;
+          const browser=await (process.env.ENGINE==='webkit'?webkit:chromium).launch(process.env.ENGINE==='chromium'?{headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']}:{headless:true});
+          const base='http://127.0.0.1:5173/';
+          const report={id,engine:process.env.ENGINE,states:[],errors:[]};
+          const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3,hasTouch:true,isMobile:true});
+          await page.addInitScript(()=>{window.auditLosses=0;document.addEventListener('webglcontextlost',()=>window.auditLosses++,true);});
+          page.on('pageerror',e=>report.errors.push(e.message));
+          page.on('crash',()=>report.errors.push('page crashed'));
+          const ready=()=>page.waitForFunction(()=>window.scene?.ready&&window.scene.opened>=0&&!window.scene.viewBusy(),undefined,{timeout:180000});
+          const seated=()=>page.waitForFunction(()=>window.scene?.seated&&!window.scene.viewBusy(),undefined,{timeout:180000});
+          async function capture(name){
+            await page.waitForFunction(()=>{const s=window.scene,i=s.cases[s.listening];return s.seated&&i?.artLoaded&&!i.artSmall;},undefined,{timeout:120000});
+            await page.mouse.move(0,0);
+            const state=await page.evaluate(()=>{
+              const s=window.scene,i=s.cases[s.listening],g=i.disc.group;
+              g.updateWorldMatrix(true,false);s.camera.updateMatrixWorld(true);
+              const rect=s.renderer.domElement.getBoundingClientRect();
+              const project=(x,y)=>{const v=g.position.clone().set(x,y,0);g.localToWorld(v);v.project(s.camera);return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2};};
+              return {center:project(0,0),samples:Array.from({length:64},(_,n)=>{const angle=n*Math.PI*2/64;return project(Math.cos(angle)*.68,Math.sin(angle)*.68);}),shade:i.disc.shade.value,ambient:s.ambientLight.intensity,environment:s.scene.environmentIntensity,discEnv:i.disc.materials.map(m=>m.envMapIntensity),losses:window.auditLosses,dpr:s.renderer.getPixelRatio()};
+            });
+            await page.screenshot({path:'visual/'+name+'.png',scale:'css',timeout:90000});
+            const {data,info}=await sharp('visual/'+name+'.png').removeAlpha().raw().toBuffer({resolveWithObject:true});
+            const luminances=state.samples.map(p=>{
+              const x=Math.max(0,Math.min(info.width-1,Math.round(p.x))),y=Math.max(0,Math.min(info.height-1,Math.round(p.y))),i=(y*info.width+x)*info.channels;
+              return .2126*data[i]+.7152*data[i+1]+.0722*data[i+2];
+            }).sort((a,b)=>a-b);
+            const value={name,...state,median:luminances[32],mean:luminances.reduce((a,b)=>a+b,0)/64};
+            report.states.push(value);console.log('VISUAL',name,JSON.stringify({median:value.median,mean:value.mean,shade:value.shade,ambient:value.ambient,losses:value.losses}));
+            assert.equal(value.losses,0,'WebGL context lost');
+            assert.ok(value.mean>5,'Disc appears completely black');
+            await writeFile('visual/report.json',JSON.stringify(report,null,2));
+          }
+          try{
+            await page.goto(base+'#/'+id+'/open',{waitUntil:'domcontentloaded',timeout:90000});await ready();
+            await page.getByRole('button',{name:'Listen',exact:true}).click({timeout:90000});await seated();
+            await capture('normal');
+            await page.reload({waitUntil:'domcontentloaded',timeout:90000});await ready();await seated();
+            await capture('reload');
+            await page.route('https://accounts.spotify.com/api/token',r=>r.fulfill({status:200,json:{access_token:'audit-only-fake-token',expires_in:3600}}));
+            await page.route('https://sdk.scdn.co/spotify-player.js',r=>r.fulfill({status:200,contentType:'application/javascript',body:'window.Spotify={Player:class{constructor(){this.handlers={}} addListener(e,f){this.handlers[e]=f;return true} async connect(){this.handlers.ready?.({device_id:"mock"});return true} disconnect(){} async pause(){} async activateElement(){} async getCurrentState(){return null} async resume(){} async nextTrack(){} async previousTrack(){}}};window.onSpotifyWebPlaybackSDKReady?.();'}));
+            await page.evaluate(id=>sessionStorage.setItem('discoteca.spotify.auth.v1',JSON.stringify({verifier:'audit-verifier',state:'audit-state',hash:'#/'+id+'/listen'})),id);
+            await page.goto(base+'?code=audit-code&state=audit-state',{waitUntil:'domcontentloaded',timeout:90000});await ready();await seated();
+            await capture('spotify-callback');
+            assert.equal(await page.evaluate(()=>location.hash),'#/'+id+'/listen');
+            assert.equal(await page.evaluate(()=>location.search),'');
+            const normal=report.states[0];
+            for(const state of report.states.slice(1)){
+              assert.ok(state.mean>=normal.mean*.8,'Visible disc darkened more than 20% after '+state.name);
+              assert.ok(state.mean<=normal.mean*1.25+5,'Visible disc overexposed after '+state.name);
+              assert.equal(state.shade,normal.shade);
+            }
+            assert.deepEqual(report.errors,[]);
+          }finally{await writeFile('visual/report.json',JSON.stringify(report,null,2));await browser.close();}
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-${{ matrix.engine }}-${{ matrix.album }}
+          path: |
+            visual/
+            /tmp/discoteca-visual-vite.log
+          retention-days: 14
