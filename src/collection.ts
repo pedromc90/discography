@@ -44,9 +44,6 @@ export interface AlbumConfig {
   // Small copies of the disc scan and the cover (scripts/optimize-images.mjs), loaded first on
   // phones so the row shows sooner on a slow connection; the full size follows once it is up.
   discSmall?: string;
-  disc2?: string;
-  disc2Small?: string;
-  discTrackStarts?: number[];
   coverSmall?: string;
   // Back insert, ideally with its spines.
   back?: string;
@@ -161,8 +158,6 @@ export async function loadCollection(): Promise<Collection> {
         cover: resolve(album.cover),
         disc: resolve(album.disc),
         discSmall: resolve(album.discSmall),
-        disc2: resolve(album.disc2),
-        disc2Small: resolve(album.disc2Small),
         coverSmall: resolve(album.coverSmall),
         back: resolve(album.back),
         bookletBack: resolve(album.bookletBack),

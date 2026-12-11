@@ -76,15 +76,15 @@ export function createSpotify(onState:(state:Playback|null)=>void){
  });
  })().catch(e=>{setReady(false);setStatus(String(e.message||e));}).finally(()=>{connecting=undefined;});return connecting;
  }
- async function apiPlay(albumId:string,offset=0){
+ async function apiPlay(albumId:string){
  const token=await getToken();
- const res=await fetch('https://api.spotify.com/v1/me/player/play?device_id='+encodeURIComponent(device),{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({context_uri:'spotify:album:'+albumId,offset:{position:offset},position_ms:0})});
+ const res=await fetch('https://api.spotify.com/v1/me/player/play?device_id='+encodeURIComponent(device),{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({context_uri:'spotify:album:'+albumId,offset:{position:0},position_ms:0})});
  if(!res.ok)throw Error('Spotify recusou a reprodução ('+res.status+'). '+(res.status===403?'Confirme Premium e permissões do app.':'Tente novamente.'));
  }
- function button(kind:PlayerButton,albumId:string,offset?:number){
+ function button(kind:PlayerButton,albumId:string){
  if(pending)return;if(!ready()||!player){setStatus('Conecte o Spotify e aguarde o dispositivo ficar pronto.');return;}
  const p=player;pending=true;const activate=kind==='play'?p.activateElement():Promise.resolve();
- void(async()=>{await activate;if(kind==='pause')await p.pause();else if(kind==='next')await p.nextTrack();else if(kind==='previous')await p.previousTrack();else{const current=await p.getCurrentState(),uri='spotify:album:'+albumId;if(offset===undefined&&current&&(current.context?.uri===uri||current.track_window.current_track.album.uri===uri)){if(current.paused)await p.resume();}else await apiPlay(albumId,offset??0);}})().catch(e=>setStatus(String(e.message||e))).finally(()=>{pending=false;});
+ void(async()=>{await activate;if(kind==='pause')await p.pause();else if(kind==='next')await p.nextTrack();else if(kind==='previous')await p.previousTrack();else{const current=await p.getCurrentState(),uri='spotify:album:'+albumId;if(current&&(current.context?.uri===uri||current.track_window.current_track.album.uri===uri)){if(current.paused)await p.resume();}else await apiPlay(albumId);}})().catch(e=>setStatus(String(e.message||e))).finally(()=>{pending=false;});
  }
  function pause(){if(player&&ready())void player.pause().catch(()=>{});}
  function disconnect(){pause();player?.disconnect();player=undefined;device='';setReady(false);update(null);}

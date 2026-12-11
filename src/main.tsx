@@ -416,15 +416,24 @@ function bookletPages(album: Album) {
   // Use neural-enhanced preview textures in the original physical booklet. Its visible
   // pages are upgraded in place to the 4096px masters by GalleryScene.
   if (album.bookletHD?.length === album.bookletPageCount && album.bookletHD?.length) {
-    const hd = Promise.all(album.bookletHD.map(async src => {
-      const image = await loadImage(src.replace('/booklet-hd-crisp/', '/booklet-preview-crisp/').replace('/booklet-hd/', '/booklet-preview/'));
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = image.naturalWidth;
-      canvas.getContext('2d')!.drawImage(image,0,0);
-      return canvas as PageSource;
-    }));
-    bookletCache.set(album.id,hd);
-    return hd;
+    // Small pages are the opening path; retain no decoded full-book cache.
+    // Decode at most three pages concurrently, not twenty.
+    const urls = album.bookletHD;
+    return (async (): Promise<PageSource[]> => {
+      const pages: PageSource[] = [];
+      for (let start=0; start<urls.length; start+=3) {
+        const batch=await Promise.all(urls.slice(start,start+3).map(async src => {
+          const lite=src.replace(/\/booklet-hd(?:-crisp)?\//, '/booklet-lite/').replace(/\.avif$/i,'.webp');
+          const image=await loadImage(lite);
+          const canvas=document.createElement('canvas');
+          canvas.width=canvas.height=640;
+          canvas.getContext('2d')!.drawImage(image,0,0,640,640);
+          return canvas as PageSource;
+        }));
+        pages.push(...batch);
+      }
+      return pages;
+    })();
   }
   const pages = Promise.all((album.bookletScans ?? []).map((src) => loadImage(src).catch(() => null))).then((scans) => {
     const pages: PageSource[] = [];
@@ -498,15 +507,6 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   // Booklet and Listen: while a case is open with its disc and booklet in it, so after an eject, or
   // after the booklet is closed, only once it is back in the case.
   const caseActions = createMemo(() => pointer().opened >= 0 && !pointer().discOut && !pointer().bookletOut);
-  const [physicalDisc,setPhysicalDisc]=createSignal<1|2>(1);
-  const [discSwitching,setDiscSwitching]=createSignal(false);
-  let discStartPending=true;
-  const switchDisc=async (number:1|2)=>{
-    if(discSwitching()||busy()||!caseActions()||number===physicalDisc()) return;
-    setDiscSwitching(true);
-    try { if(await scene?.selectPhysicalDisc(number)){setPhysicalDisc(number);discStartPending=true;} }
-    finally {setDiscSwitching(false);}
-  };
   const [readerOpen, setReaderOpen] = createSignal(false);
   // Spotify is the sole audio source. Its connection is independent of the booklet UI.
   const spotify = createSpotify(value => {
@@ -529,11 +529,7 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
     const id = selected().spotify;
     if (!id) return;
     if (kind === 'play' && !spotify.ready()) { openSpotify(); return; }
-    if (spotify.ready()) {
-    const offset=kind==='play'&&selected().discTrackStarts&&discStartPending?selected().discTrackStarts![physicalDisc()-1]:undefined;
-    spotify.button(kind,id,offset);
-    if(offset!==undefined)discStartPending=false;
-  }
+    if (spotify.ready()) spotify.button(kind, id);
   };
   const controlReady = () => Boolean(selected().spotify);
   const toggleMusic = () => control(spotify.state()?.paused === false ? 'pause' : 'play');
@@ -1088,17 +1084,12 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
             <span class="eyebrow">{selected().artist}<span class="eyebrow-separator">/</span>{selected().year}</span>
             <span class="album-title">{selected().title}</span>
           </button>
-        <Show when={caseActions() && selected().disc2}>
-          <div role="group" aria-label="Selecionar CD" class="physical-disc-selector" style={{display:'flex','justify-content':'center',gap:'8px','margin-top':'5px','pointer-events':'auto',position:'relative','z-index':1}}>
-            <For each={[1,2] as const}>{number=><button type="button" disabled={discSwitching()||busy()} aria-pressed={physicalDisc()===number} onClick={()=>void switchDisc(number)} style={{padding:'6px 12px','min-height':'36px','pointer-events':'auto',border:'1px solid currentColor','border-radius':'999px',background:physicalDisc()===number?'#292521':'transparent',color:physicalDisc()===number?'#f5eee3':'inherit'}}>CD {number}</button>}</For>
-          </div>
-        </Show>
       </div>
       <button class="album-arrow is-next" ref={nextArrow} classList={{ 'is-shown': browsing() || pageArrows(), 'has-bubble': canBubble }} type="button"
           aria-label={bookletOpen() ? 'Next booklet pages' : 'Next album'} disabled={bookletOpen() ? !pagesAhead() : active() === albums.length - 1}
           inert={browsing() || pageArrows() ? undefined : true} onClick={() => (bookletOpen() ? scene?.turnPage(1) : scene?.step(1))} {...cursor.button}>→</button>
         <button class="case-action is-right" classList={{ 'is-shown': caseActions(), 'has-bubble': canBubble }} type="button" ref={listenButton}
-          inert={caseActions() ? undefined : true} onClick={() => { if (!busy() && !discSwitching()) scene?.insert(); }} {...cursor.button}>Listen</button>
+          inert={caseActions() ? undefined : true} onClick={() => { if (!busy()) scene?.insert(); }} {...cursor.button}>Listen</button>
         <button class="case-action is-right" classList={{ 'is-shown': seated() && !pointer().bookletOut, 'has-bubble': canBubble }} type="button"
           inert={seated() && !pointer().bookletOut ? undefined : true} onClick={() => { if (!busy()) scene?.openBooklet(); }} {...cursor.button}>Encarte</button>
       </footer>

@@ -643,12 +643,6 @@
       "coverSmall": "cover-small.webp",
       "disc": "disc.webp",
       "discSmall": "disc-small.webp",
-      "disc2": "disc-2.webp",
-      "disc2Small": "disc-2-small.webp",
-      "discTrackStarts": [
-        0,
-        13
-      ],
       "back": "back.webp",
       "bookletBack": "booklet-back.webp",
       "bookletScans": [],

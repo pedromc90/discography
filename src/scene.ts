@@ -3214,19 +3214,6 @@ export class GalleryScene {
   // Puts a disc scan and a cover on a case, or the generated art where one is missing: the disc's
   // print (the disc found in the scan off the main thread) uploaded in a frame of its own, then
   // the cover, which the booklet takes as its outer page. False if the case went meanwhile.
-  async selectPhysicalDisc(number: 1 | 2) {
-    const index = this.opened;
-    const item = this.cases[index], album = this.albums[index];
-    if (!item || !album?.disc2 || this.listening >= 0 || this.reading >= 0 || this.viewBusy()) return false;
-    const scan = await this.loadImage(number === 2 ? album.disc2 : album.disc, 'high');
-    if (!scan) return false;
-    const crop = await locateDisc(scan);
-    if (item.disposed || this.opened !== index || this.listening >= 0 || this.viewBusy()) return false;
-    item.artSmall = false;
-    await this.upload(this.setArt(item.disc, scan, crop));
-    return true;
-  }
-
   private async applyArt(item: JewelCase, scan: HTMLImageElement | null, cover: HTMLImageElement | null, fallback: HTMLCanvasElement | null) {
     const crop = scan ? await locateDisc(scan) : null;
     if (item.disposed) return false;
@@ -3255,7 +3242,7 @@ export class GalleryScene {
   private loadInsert(item: JewelCase, album: Album) {
     if (item.insertLoaded) return;
     item.insertLoaded = true;
-    void Promise.all([this.loadImage(album.back), this.loadImage(album.bookletBack)]).then(([back, bookletBack]) => this.inFrame(() => {
+    void Promise.all([this.loadImage(album.back), this.loadImage(album.bookletHD?.at(-1)?.replace(/\/booklet-hd(?:-crisp)?\//,'/booklet-lite/').replace(/\.avif$/i,'.webp') ?? album.bookletBack)]).then(([back, bookletBack]) => this.inFrame(() => {
       if (item.disposed) return;
       this.setPrint(item, 'insert', makeInsertCanvas(album, back));
       this.setPrint(item, 'bookletBack', bookletBack ? makeSquareCanvas(bookletBack, album.bookletBackCrop) : makeBookletBackCanvas(album));
@@ -3615,7 +3602,7 @@ export class GalleryScene {
       this.magazine = item.bookletModel;
       this.magazineReady = item.bookletLoaded && item.bookletReady;
       this.loadInsert(item, this.albums[this.reading]);
-      item.bookletModel.update({ lighting: bookletLighting(true) });
+      item.bookletModel.update({ lighting: bookletLighting(!this.touch && !this.bookletSingle) });
       // Out of the case the booklet hangs off the scene; updateBooklet moves it from the lid to the middle.
       this.scene.add(item.booklet);
       item.booklet.renderOrder = 1000;
@@ -3727,19 +3714,21 @@ export class GalleryScene {
         texture.colorSpace = THREE.SRGBColorSpace;
         texture.anisotropy = this.shared.anisotropy;
         if (this.albums[index].bookletHD?.length) {
-          texture.minFilter = THREE.LinearMipmapNearestFilter;
+          texture.generateMipmaps = false;
+          texture.minFilter = THREE.LinearFilter;
           texture.magFilter = THREE.LinearFilter;
         }
         return { page, texture };
       });
       for (const { texture } of made) {
-        if (!texture || this.touch) continue;
+        if (!texture || this.touch || this.bookletSingle) continue;
         await this.upload(texture);
         if (gone()) {
           made.forEach((entry) => entry.texture?.dispose());
           return;
         }
       }
+      if (gone()) { made.forEach(entry=>entry.texture?.dispose()); return; }
       item.bookletTextures.forEach((texture) => texture.dispose());
       item.bookletTextures = made.flatMap(({ texture }) => (texture ? [texture] : []));
       const insidePages: PageSource[] = made.map(({ page, texture }) => (texture ? (isPageDescriptor(page) ? { ...page, src: texture } : texture) : page));
@@ -3785,7 +3774,7 @@ export class GalleryScene {
   private bookletPagesIn(item: JewelCase) {
     item.bookletReady = true;
     if (this.magazine !== item.bookletModel || !item.bookletLoaded) return;
-    this.renderer.compile(item.bookletModel, this.camera, this.scene);
+    if (!this.touch && !this.bookletSingle) this.renderer.compile(item.bookletModel, this.camera, this.scene);
     this.magazineReady = true;
     if (this.read >= 1) this.showPages();
   }
@@ -3844,8 +3833,24 @@ export class GalleryScene {
 
   private returnBooklet() {
     const item = this.cases[this.reading];
+    const hadHD = Boolean(item && this.albums[this.reading]?.bookletHD?.length);
     this.reading = -1;
     this.disposeMagazine();
+    if(item && hadHD) {
+      // Reset the closed physical booklet to its covers and lightweight blank paper.
+      // Drop references and dispose all decoded interior textures, including failed/pending opens.
+      const old=item.bookletTextures;
+      const blank=Object.assign(document.createElement('canvas'),{width:2,height:2});
+      const pages:PageSource[]=Array.from({length:item.bookletSources.length},()=>blank);
+      pages[0]=item.prints.cover.map ?? blank;
+      pages[pages.length-1]=item.prints.bookletBack.map ?? blank;
+      item.bookletSources=pages;
+      item.bookletLoaded=false;
+      item.bookletHDLoaded=false;
+      item.bookletTextures=[];
+      item.bookletModel.update({pages,preload:pages.length});
+      old.forEach(t=>t.dispose());
+    }
     if (item) {
       const { booklet } = item;
       item.lid.add(booklet);
@@ -3912,7 +3917,11 @@ export class GalleryScene {
       const texture = item.bookletSources[n];
       if (!(texture instanceof THREE.Texture) || !urls[n]) continue;
       keep.add(texture);
-      if (!this.hdActive.has(texture)) targets.push({texture,url:urls[n]});
+      if (!this.hdActive.has(texture)) {
+      // Phones fetch only the 1536px detail asset, never decode a 4K master.
+      const url=(this.touch||this.bookletSingle)?urls[n].replace('/booklet-hd-crisp/','/booklet-detail/').replace('/booklet-hd/','/booklet-detail/').replace(/\.avif$/i,'.webp'):urls[n].replace('/booklet-hd-crisp/','/booklet-hd/');
+      targets.push({texture,url});
+    }
     }
     this.releaseBookletHD(keep);
     const ticket = this.hdRequest;
@@ -3937,7 +3946,8 @@ export class GalleryScene {
           this.hdActive.set(texture,preview);
           texture.dispose();
           texture.image = source;
-          texture.minFilter = THREE.LinearMipmapNearestFilter;
+          texture.generateMipmaps = false;
+          texture.minFilter = THREE.LinearFilter;
           texture.magFilter = THREE.LinearFilter;
           texture.anisotropy = this.shared.anisotropy;
           texture.needsUpdate = true;
@@ -4530,9 +4540,9 @@ export class GalleryScene {
     // edges there (the renderer's antialias), not resolution: 2 on a phone ran hot and showed little.
     const crispBooklet = this.bookletShown && Boolean(this.albums[this.reading]?.bookletHD?.length);
     const nativeDpr = window.devicePixelRatio || 1;
-    let ratio = crispBooklet ? nativeDpr : Math.min(nativeDpr, width <= 767 ? C.pixelRatioNarrow : C.pixelRatioWide);
+    let ratio = crispBooklet ? Math.min(nativeDpr, this.touch || this.bookletSingle ? 1.5 : C.pixelRatioWide) : Math.min(nativeDpr, width <= 767 ? C.pixelRatioNarrow : C.pixelRatioWide);
     if (width * height * ratio * ratio > C.maxPixels) ratio = Math.sqrt(C.maxPixels / (width * height));
-    const effective = crispBooklet ? ratio : ratio * QUALITY[this.quality];
+    const effective = ratio * QUALITY[this.quality];
     if (Math.abs(this.renderer.getPixelRatio()-effective) > .001) this.renderer.setPixelRatio(effective);
     this.renderer.setSize(width, height);
     this.request(3);
@@ -4543,11 +4553,10 @@ export class GalleryScene {
     const stats = this.frameStats;
     stats.awake += 1;
     if (stats.awake >= 3 && interval <= 0.08) this.frameInterval += (interval - this.frameInterval) * 0.2;
-    if (this.bookletShown && Boolean(this.albums[this.reading]?.bookletHD?.length)) return;
-    if (stats.awake < 3 || interval > 0.08 || this.quality >= QUALITY.length - 1) return;
-    stats.total += interval;
+    if (stats.awake < 3 || (interval > 0.08 && this.reading < 0) || this.quality >= QUALITY.length - 1) return;
+    stats.total += Math.min(interval, 0.12);
     stats.count += 1;
-    if (stats.count < 20) return;
+    if (stats.count < (this.reading >= 0 ? 6 : 20)) return;
     const average = stats.total / stats.count;
     stats.total = stats.count = 0;
     if (average <= C.slowFrame) return;
