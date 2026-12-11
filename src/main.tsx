@@ -520,30 +520,40 @@ function App(props: { collection: Collection; link: GalleryLink; jump: () => Gal
   }));
   createEffect(on(() => pointer().discOut, out => { if (out) warmedBooklet = undefined; }));
   const [readerOpen, setReaderOpen] = createSignal(false);
+  // The caption can intentionally lag the physical case. Never use it for playback.
+  const physicalAlbum = () => albums[pointer().opened >= 0 ? pointer().opened : active()];
+  let continueOnNextDisc = false;
   // Spotify is the sole audio source. Its connection is independent of the booklet UI.
   const spotify = createSpotify(value => {
     if (!seated()) return;
     const track = value?.track_window.current_track;
-    const index = track ? (selected().tracks ?? []).findIndex(t => t.title.toLocaleLowerCase() === track.name.toLocaleLowerCase()) : -1;
+    const index = track ? (physicalAlbum().tracks ?? []).findIndex(t => t.title.toLocaleLowerCase() === track.name.toLocaleLowerCase()) : -1;
     scene?.setPlaying(Boolean(value && !value.paused));
     scene?.setDisplay(index >= 0 ? index + 1 : null, Math.floor((value?.position ?? 0) / 1000));
   });
   const openSpotify = () => {
     setReaderOpen(false);
     if (spotify.connected()) void spotify.connect();
-    else spotify.login('#/' + selected().id + '/listen');
+    else spotify.login('#/' + physicalAlbum().id + '/listen');
   };
-  createEffect(on(seated, (isSeated) => {
-    if (!isSeated) spotify.pause();
-    else if (spotify.connected()) void spotify.connect();
-  }, { defer: true }));
+  createEffect(on(() => seated() ? physicalAlbum().spotify ?? '' : '', (id, previous) => {
+    if (!id) {
+      if (previous) continueOnNextDisc = spotify.state()?.paused === false;
+      spotify.selectAlbum('');
+      return;
+    }
+    spotify.selectAlbum(id);
+    if (spotify.connected()) void spotify.connect();
+    if (continueOnNextDisc && spotify.ready()) spotify.button('play', id);
+    continueOnNextDisc = false;
+  }));
   const control = (kind: PlayerButton) => {
-    const id = selected().spotify;
+    const id = physicalAlbum().spotify;
     if (!id) return;
     if (kind === 'play' && !spotify.ready()) { openSpotify(); return; }
     if (spotify.ready()) spotify.button(kind, id);
   };
-  const controlReady = () => Boolean(selected().spotify);
+  const controlReady = () => Boolean(seated() && physicalAlbum().spotify);
   const toggleMusic = () => control(spotify.state()?.paused === false ? 'pause' : 'play');
   const [readerIndex, setReaderIndex] = createSignal(0);
   const [localScans, setLocalScans] = createSignal<string[]>([]);

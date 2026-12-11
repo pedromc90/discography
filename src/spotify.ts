@@ -50,7 +50,9 @@ function loadSdk(){
 }
 export function createSpotify(onState:(state:Playback|null)=>void){
  const [connected,setConnected]=createSignal(false),[ready,setReady]=createSignal(false),[status,setStatus]=createSignal(''),[state,setState]=createSignal<Playback|null>(null);
- let player:Player|undefined,device='',connecting:Promise<void>|undefined,refreshing:Promise<Token>|undefined,disposed=false,pending=false;
+ let player:Player|undefined,device='',connecting:Promise<void>|undefined,refreshing:Promise<Token>|undefined,disposed=false;
+ let selectedAlbum='', revision=0, commands:Promise<void>=Promise.resolve();
+ const matches=(value:Playback|null,id:string)=>Boolean(value&&id&&(value.context?.uri?value.context.uri==='spotify:album:'+id:value.track_window.current_track.album.uri==='spotify:album:'+id));
  async function getToken():Promise<string>{
  const old=storedToken();if(!old)throw Error('Conecte sua conta Spotify.');
  if(old.expiresAt>Date.now()+60000)return old.access_token;
@@ -58,7 +60,18 @@ export function createSpotify(onState:(state:Playback|null)=>void){
  if(!refreshing)refreshing=exchange(new URLSearchParams({client_id:clientId,grant_type:'refresh_token',refresh_token:old.refresh_token})).then(t=>{const next={...t,refresh_token:t.refresh_token||old.refresh_token};sessionStorage.setItem(tokenKey,JSON.stringify(next));return next;}).finally(()=>{refreshing=undefined;});
  return (await refreshing).access_token;
  }
- function update(value:Playback|null){setState(value);onState(value);}
+ function update(value:Playback|null){const scoped=matches(value,selectedAlbum)?value:null;setState(scoped);onState(scoped);}
+ function enqueue(run:()=>Promise<void>,generation=revision){
+   commands=commands.catch(()=>{}).then(run).catch(e=>{if(!disposed&&generation===revision)setStatus(String(e.message||e));});
+ }
+ function selectAlbum(id:string){
+   if(id===selectedAlbum)return;
+   selectedAlbum=id;revision++;update(null);
+   // Ejection invalidates old queued play commands. Pause after any in-flight request,
+   // before the next disc's play can start. Do not drop user input while a request runs.
+   const p=player;
+   if(!id&&p)enqueue(async()=>{if(!disposed&&player===p)await p.pause();});
+ }
  function connect(){
  if(ready())return Promise.resolve();if(connecting)return connecting;setStatus('Conectando ao Spotify…');
  connecting=(async()=>{
@@ -76,20 +89,38 @@ export function createSpotify(onState:(state:Playback|null)=>void){
  });
  })().catch(e=>{setReady(false);setStatus(String(e.message||e));}).finally(()=>{connecting=undefined;});return connecting;
  }
- async function apiPlay(albumId:string){
+ async function apiPlay(albumId:string,generation:number){
  const token=await getToken();
+ if(disposed||generation!==revision||selectedAlbum!==albumId)return;
  const res=await fetch('https://api.spotify.com/v1/me/player/play?device_id='+encodeURIComponent(device),{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({context_uri:'spotify:album:'+albumId,offset:{position:0},position_ms:0})});
  if(!res.ok)throw Error('Spotify recusou a reprodução ('+res.status+'). '+(res.status===403?'Confirme Premium e permissões do app.':'Tente novamente.'));
  }
  function button(kind:PlayerButton,albumId:string){
- if(pending)return;if(!ready()||!player){setStatus('Conecte o Spotify e aguarde o dispositivo ficar pronto.');return;}
- const p=player;pending=true;const activate=kind==='play'?p.activateElement():Promise.resolve();
- void(async()=>{await activate;if(kind==='pause')await p.pause();else if(kind==='next')await p.nextTrack();else if(kind==='previous')await p.previousTrack();else{const current=await p.getCurrentState(),uri='spotify:album:'+albumId;if(current&&(current.context?.uri===uri||current.track_window.current_track.album.uri===uri)){if(current.paused)await p.resume();}else await apiPlay(albumId);}})().catch(e=>setStatus(String(e.message||e))).finally(()=>{pending=false;});
+ if(!albumId||albumId!==selectedAlbum)return;
+ if(!ready()||!player){setStatus('Conecte o Spotify e aguarde o dispositivo ficar pronto.');return;}
+ const p=player,generation=revision;
+ const valid=()=>!disposed&&player===p&&generation===revision&&selectedAlbum===albumId;
+ // Call activation inside the user's gesture. A previously activated player can
+ // also continue on the next inserted CD; failure must not discard an explicit play.
+ const activate=kind==='play'?p.activateElement().catch(()=>{}):Promise.resolve();
+ enqueue(async()=>{
+   await activate;if(!valid())return;
+   const current=await p.getCurrentState();if(!valid())return;
+   if(kind==='play'){
+     if(matches(current,albumId)){if(current?.paused)await p.resume();}
+     else await apiPlay(albumId,generation);
+   }else if(matches(current,albumId)){
+     if(kind==='pause')await p.pause();
+     else if(kind==='next')await p.nextTrack();
+     else await p.previousTrack();
+   }
+   if(valid())setStatus('Spotify Premium conectado');
+ },generation);
  }
- function pause(){if(player&&ready())void player.pause().catch(()=>{});}
- function disconnect(){pause();player?.disconnect();player=undefined;device='';setReady(false);update(null);}
+ function pause(){selectAlbum('');}
+ function disconnect(){revision++;selectedAlbum='';const p=player;player=undefined;device='';setReady(false);if(p){void p.pause().catch(()=>{});p.disconnect();}update(null);}
  function logout(){disconnect();sessionStorage.removeItem(tokenKey);setConnected(false);setStatus('Spotify desconectado.');}
  void callback.then(message=>{if(disposed)return;if(message)setStatus(message);if(storedToken()){setConnected(true);void connect();}});
  onCleanup(()=>{disposed=true;disconnect();});
- return {connected,ready,status,state,connect,button,pause,logout,login:(hash:string)=>{void login(hash).catch(e=>setStatus(String(e.message||e)));}};
+ return {connected,ready,status,state,connect,selectAlbum,button,pause,logout,login:(hash:string)=>{void login(hash).catch(e=>setStatus(String(e.message||e)));}};
 }

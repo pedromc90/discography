@@ -3217,8 +3217,23 @@ export class GalleryScene {
   private async applyArt(item: JewelCase, scan: HTMLImageElement | null, cover: HTMLImageElement | null, fallback: HTMLCanvasElement | null) {
     const crop = scan ? await locateDisc(scan) : null;
     if (item.disposed) return false;
-    await this.upload(this.setArt(item.disc, scan || cover || fallback!, crop));
-    if (item.disposed) return false;
+    // Upload the replacement first. Never expose a disposed or uninitialised print
+    // to the draw loop when the higher-resolution image arrives mid-animation.
+    const art = makeArtTexture(scan || cover || fallback!, this.shared.anisotropy, crop);
+    let applied = false;
+    await this.inFrame(() => {
+      if (item.disposed || this.destroyed) { art.dispose(); return; }
+      try { this.renderer.initTexture(art); }
+      catch { art.dispose(); return; }
+      const old = item.disc.art;
+      item.disc.art = art;
+      item.disc.frontMaterial.map = art;
+      if (!old) item.disc.frontMaterial.needsUpdate = true;
+      old?.dispose();
+      applied = true;
+      this.request();
+    });
+    if (item.disposed || !applied) return false;
     this.setPrint(item, 'cover', cover ? makeSquareCanvas(cover) : fallback!);
     if (!item.bookletHDLoaded) this.syncBooklet(item);
     return true;
@@ -5334,7 +5349,17 @@ export class GalleryScene {
       // The pick plane covers both halves as seen from the front.
       item.pick.scale.x = 1 + swing * (2 * Math.cos(rise) - 1);
       // Light reaches the disc as the lid opens; until then it sits in the closed case's shade.
-      item.disc.shade.value = C.discClosedShade + (1 - C.discClosedShade) * ease.power3InOut(clamp(swing / 0.5, 0, 1));
+      const caseShade = C.discClosedShade + (1 - C.discClosedShade) * ease.power3InOut(clamp(swing / 0.5, 0, 1));
+      const outOfCase = index === this.listening ? insertCarry(this.listen) : 0;
+      item.disc.shade.value = Math.max(caseShade, outOfCase);
+      if (index === this.listening && this.seated) {
+        item.disc.shade.value = 1;
+        for (const material of item.disc.materials) {
+          if (material.envMap !== this.environment.texture) { material.envMap = this.environment.texture; material.needsUpdate = true; }
+          material.envMapIntensity = C.environmentIntensity;
+          if (material.envMapRotation.x || material.envMapRotation.y || material.envMapRotation.z) material.envMapRotation.set(0,0,0);
+        }
+      }
 
       // The hovered case tilts toward the cursor; an open case only follows it a little.
       const hoverTarget = this.hovered === index && this.spinning < 0 ? 1 : 0;
