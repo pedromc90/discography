@@ -4,7 +4,8 @@ on:
     branches: [lab/github-pages]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -13,16 +14,74 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          persist-credentials: true
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Check whether The Wall spine needs its title correction
+        id: wall_spine
+        run: |
+          if test -f public/albums/the-wall/spine.webp && ! test -f public/albums/the-wall/spine-title-corrected.json; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.wall_spine.outputs.needed == 'true'
+        with:
+          name: the-wall-original-source-review
+          run-id: 48771919152
+          github-token: ${{ github.token }}
+          path: /tmp/wall-originals
+      - name: Restore The Wall title from the other original printed spine
+        if: steps.wall_spine.outputs.needed == 'true'
+        run: |
+          python -m pip install --quiet Pillow
+          python - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          import hashlib,json
+          p=Path('public/albums/the-wall/spine.webp')
+          before=hashlib.sha256(p.read_bytes()).hexdigest()
+          im=Image.open(p).convert('RGB').rotate(90,expand=True)
+          assert im.size==(1686,216)
+          orig=im.copy()
+          for x1,x2,y1,y2 in [(280,670,280,625),(670,830,625,900),(830,1100,900,1135),(1100,1220,1135,1180),(1220,1630,1180,1630)]:
+              im.paste(orig.crop((x1,34,x2,182)).resize((y2-y1,148),Image.Resampling.LANCZOS),(y1,34))
+          rear=Image.open('/tmp/wall-originals/8700611547.jpeg').convert('RGB')
+          assert rear.size==(1761,1372)
+          title=rear.crop((1651,0,1761,1372)).rotate(90,expand=True).convert('L').crop((246,15,469,57))
+          alpha=title.point(lambda p:round(max(0,min(1,(170-p)/145))*255)).resize((249,54),Image.Resampling.LANCZOS)
+          im.paste((25,24,23),(638,77,887,131),alpha)
+          im.save('/tmp/the-wall-spine-reviewed.png')
+          im.rotate(-90,expand=True).save(p,quality=98,method=6)
+          assert Image.open(p).size==(216,1686)
+          assert before!=hashlib.sha256(p.read_bytes()).hexdigest()
+          (p.parent/'spine-title-corrected.json').write_text(json.dumps({'sourceArtifact':16517426756,'sourceImage':'8700611547','method':'Composite of both authentic printed spines from the same 1985 Harvest release, with artist, original title lettering, label and catalog number preserved; spacing adjusted for shelf legibility.','previousSHA256':before},indent=2)+'\n')
+          PY
+      - name: Rebuild only The Wall physical-motion atlas
+        if: steps.wall_spine.outputs.needed == 'true'
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install chromium
+          rm public/shelf-motion/the-wall.webp public/shelf-motion/the-wall-front.webp
+          npm run dev > /tmp/wall-vite.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5173/ >/dev/null
+          node scripts/bake-shelf-cases.mjs
+          node --input-type=module <<'JS'
+          import sharp from 'sharp';
+          import assert from 'node:assert/strict';
+          for (const [path,w,h] of [['public/albums/the-wall/spine.webp',216,1686],['public/shelf-motion/the-wall.webp',2940,2590],['public/shelf-motion/the-wall-front.webp',840,739]]) {
+            const m=await sharp(path).metadata(); assert.equal(m.width,w); assert.equal(m.height,h);
+          }
+          JS
       - run: npm run build
       - name: Check static site and preserve full album collection
         run: |
@@ -36,12 +95,21 @@ jobs:
           assert.deepEqual(built,original);
           assert.ok(built.albums.some(a=>a.id==='wish-you-were-here'));
           for(const a of built.albums){
-            for(const p of [a.cover,a.back,a.disc,a.bookletBack,...(a.bookletHD||[]),...(a.bookletScans||[])].filter(Boolean))await access('dist/albums/'+a.id+'/'+p);
+            for(const p of [a.cover,a.back,a.disc,a.disc2,a.disc2Small,a.bookletBack,...(a.bookletHD||[]),...(a.bookletScans||[])].filter(Boolean))await access('dist/albums/'+a.id+'/'+p);
           }
           console.log('Verified',built.albums.length,'albums with unchanged catalog and referenced textures');
           JS
           du -sh dist
           test "$(du -sb dist | cut -f1)" -lt 1000000000
+      - name: Save only the reviewed spine and its matching atlas
+        if: steps.wall_spine.outputs.needed == 'true'
+        run: |
+          git config user.name "discoteca-lab[bot]"
+          git config user.email "discoteca-lab[bot]@users.noreply.github.com"
+          git add public/albums/the-wall/spine.webp public/albums/the-wall/spine-title-corrected.json public/shelf-motion/the-wall.webp public/shelf-motion/the-wall-front.webp
+          git diff --cached --stat
+          git commit -m "Lab v24.1: restore original The Wall title on shelf spine and matching motion atlas"
+          git push origin HEAD:lab/github-pages
       - name: Prepare Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
