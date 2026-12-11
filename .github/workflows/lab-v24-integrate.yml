@@ -111,8 +111,8 @@ jobs:
             }'''),
               ('          </button>\n        </div>\n        <button class="album-arrow is-next"', '''          </button>
                   <Show when={caseActions() && selected().disc2}>
-                    <div role="group" aria-label="Selecionar CD" style={{display:'flex','justify-content':'center',gap:'8px','margin-top':'5px'}}>
-                      <For each={[1,2] as const}>{number=><button type="button" disabled={discSwitching()||busy()} aria-pressed={physicalDisc()===number} onClick={()=>void switchDisc(number)} style={{padding:'4px 10px',border:'1px solid currentColor','border-radius':'999px',background:physicalDisc()===number?'#292521':'transparent',color:physicalDisc()===number?'#f5eee3':'inherit'}}>CD {number}</button>}</For>
+                    <div role="group" aria-label="Selecionar CD" class="physical-disc-selector" style={{display:'flex','justify-content':'center',gap:'8px','margin-top':'5px','pointer-events':'auto',position:'relative','z-index':1}}>
+                      <For each={[1,2] as const}>{number=><button type="button" disabled={discSwitching()||busy()} aria-pressed={physicalDisc()===number} onClick={()=>void switchDisc(number)} style={{padding:'6px 12px','min-height':'36px','pointer-events':'auto',border:'1px solid currentColor','border-radius':'999px',background:physicalDisc()===number?'#292521':'transparent',color:physicalDisc()===number?'#f5eee3':'inherit'}}>CD {number}</button>}</For>
                     </div>
                   </Show>
                 </div>
@@ -144,6 +144,31 @@ jobs:
             const m=await sharp('public/shelf-motion/the-wall'+suffix+'.webp').metadata();assert.equal(m.width,w);assert.equal(m.height,h);
           }
           JS
+      - name: Verify both original disc textures can be selected on mobile and desktop
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']});
+          try {
+            for(const [width,height] of [[390,844],[1024,768]]){
+              const page=await browser.newPage({viewport:{width,height}});
+              const errors=[];page.on('pageerror',e=>errors.push(e.message));
+              await page.goto('http://127.0.0.1:5173/#/the-wall/open');
+              await page.waitForFunction(()=>window.scene?.opened>=0&&!window.scene.viewBusy(),undefined,{timeout:240000});
+              const cd2=page.getByRole('button',{name:'CD 2',exact:true}),cd1=page.getByRole('button',{name:'CD 1',exact:true});
+              await cd2.waitFor({state:'visible',timeout:120000});
+              const texture=()=>page.evaluate(()=>window.scene.cases[window.scene.opened].disc.art.uuid);
+              const hit=await cd2.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});
+              assert.equal(hit,true,'CD selector receives actual pointer hit, not canvas');
+              const first=await texture();await cd2.click({timeout:120000});await page.waitForFunction(()=>document.querySelector('[aria-label="Selecionar CD"] button:nth-child(2)')?.getAttribute('aria-pressed')==='true',undefined,{timeout:120000});
+              const second=await texture();assert.notEqual(first,second);
+              await cd1.click({timeout:120000});await page.waitForFunction(()=>document.querySelector('[aria-label="Selecionar CD"] button:nth-child(1)')?.getAttribute('aria-pressed')==='true',undefined,{timeout:120000});
+              assert.notEqual(await texture(),second);assert.deepEqual(errors,[]);
+              console.log('PASS both original CD textures',width,height);await page.screenshot({path:'/tmp/the-wall-'+width+'.png'});await page.close();
+            }
+          } finally {await browser.close();}
+          JS
       - name: Verify 12 pages, physical page turns and Retina on phone and desktop
         run: |
           node --input-type=module <<'JS'
@@ -164,29 +189,6 @@ jobs:
             assert.deepEqual(errors,[]);console.log('PASS 12-page physical Retina booklet',width,height,dpr);await page.close();
            }
           }finally{await browser.close();}
-          JS
-      - name: Verify both original disc textures can be selected on mobile and desktop
-        run: |
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict';
-          import {chromium} from 'playwright';
-          const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']});
-          try {
-            for(const [width,height] of [[390,844],[1024,768]]){
-              const page=await browser.newPage({viewport:{width,height}});
-              const errors=[];page.on('pageerror',e=>errors.push(e.message));
-              await page.goto('http://127.0.0.1:5173/#/the-wall/open');
-              await page.waitForFunction(()=>window.scene?.opened>=0&&!window.scene.viewBusy(),undefined,{timeout:240000});
-              const cd2=page.getByRole('button',{name:'CD 2',exact:true}),cd1=page.getByRole('button',{name:'CD 1',exact:true});
-              await cd2.waitFor({state:'visible',timeout:120000});
-              const texture=()=>page.evaluate(()=>window.scene.cases[window.scene.opened].disc.art.uuid);
-              const first=await texture();await cd2.click({timeout:120000});await page.waitForFunction(()=>document.querySelector('[aria-label="Selecionar CD"] button:nth-child(2)')?.getAttribute('aria-pressed')==='true',undefined,{timeout:120000});
-              const second=await texture();assert.notEqual(first,second);
-              await cd1.click({timeout:120000});await page.waitForFunction(()=>document.querySelector('[aria-label="Selecionar CD"] button:nth-child(1)')?.getAttribute('aria-pressed')==='true',undefined,{timeout:120000});
-              assert.notEqual(await texture(),second);assert.deepEqual(errors,[]);
-              console.log('PASS both original CD textures',width,height);await page.screenshot({path:'/tmp/the-wall-'+width+'.png'});await page.close();
-            }
-          } finally {await browser.close();}
           JS
       - name: Test shelf motion, opening, return, and neighbor
         run: |
