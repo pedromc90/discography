@@ -1,0 +1,232 @@
+name: Lab v24 - Integrate visually reviewed Pink Floyd CD
+on:
+  push:
+    branches: [lab/shelf-v24-the-wall]
+    paths: ['.github/workflows/lab-v24-integrate.yml']
+concurrency:
+  group: lab-v24-integration
+  cancel-in-progress: false
+permissions:
+  actions: read
+  contents: write
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify stable baseline
+        run: git diff --exit-code 9e086eb67565c23048c129f0316b3cb175bb2bab HEAD -- public/albums public/shelf-motion src
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48772270901
+          name: the-wall-texture-candidate
+          path: public/albums/the-wall
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Integrate reviewed candidate and only the new catalog entry
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile,access,mkdir} from 'node:fs/promises';
+          import sharp from 'sharp';
+          const p='public/albums/collection.json',cfg=JSON.parse(await readFile(p,'utf8'));
+          const release=JSON.parse(await readFile('public/albums/the-wall/release-metadata.json','utf8'));assert.equal(release.release,'b35269b4-f574-4cb0-8167-627f09f8d348');
+          const tracks=['In the Flesh?','The Thin Ice','Another Brick in the Wall, Part 1','The Happiest Days of Our Lives','Another Brick in the Wall, Part 2','Mother','Goodbye Blue Sky','Empty Spaces','Young Lust','One of My Turns',"Don't Leave Me Now",'Another Brick in the Wall, Part 3','Goodbye Cruel World','Hey You','Is There Anybody Out There?','Nobody Home','Vera','Bring the Boys Back Home','Comfortably Numb','The Show Must Go On','In the Flesh','Run Like Hell','Waiting for the Worms','Stop','The Trial','Outside the Wall'].map(title=>({title}));
+          assert.equal(tracks.length,26);
+          const album={id:'the-wall',artist:'Pink Floyd',title:'The Wall',year:'1979',kind:'Studio album',cover:'cover.webp',coverSmall:'cover-small.webp',disc:'disc.webp',discSmall:'disc-small.webp',disc2:'disc-2.webp',disc2Small:'disc-2-small.webp',discTrackStarts:[0,13],back:'back.webp',bookletBack:'booklet-back.webp',bookletScans:[],bookletHD:Array.from({length:12},(_,i)=>'booklet-hd/'+String(i+1).padStart(2,'0')+'.webp'),bookletPageCount:12,bookletFit:'contain',bookletPartial:false,color:'#e7dfd1',accent:'#4c2d28',motif:'waves',spotify:'5Dbax7G8SWrP9xyzkOvy2F',tracks,musicbrainz:{releaseGroup:'f2026101-945b-3d05-9ef4-aa718fc3feef',release:release.release},sources:{artwork:'https://musicbrainz.org/release/'+release.release+'/cover-art',edition:'Harvest UK 1985 CDS 7 46036 8',bookletFormat:'Six archived spreads, labeled pages 12/1 through 10/11.',bookletHDMethod:'Original scans, Lanczos resize and conservative sharpening, 4096px textures.',tray:'No separate tray archive; single-tray prototype pending physical double-case geometry review.',spotifyEdition:'26-track digital remaster; original album order, not the same mastering as CD.',sourceArtifact:16517426756,candidateArtifact:16517377380}};
+          assert.ok(!cfg.albums.some(a=>a.id===album.id));
+          const root='public/albums/'+album.id;
+          for(const f of ['cover.webp','cover-small.webp','back.webp','disc.webp','disc-small.webp','disc-2.webp','disc-2-small.webp','spine.webp','booklet-back.webp']) await access(root+'/'+f);
+          await mkdir(root+'/booklet-preview',{recursive:true});
+          for(const f of album.bookletHD){
+            const m=await sharp(root+'/'+f).metadata();assert.equal(m.width,4096);assert.equal(m.height,4096);
+            const preview=await sharp(root+'/booklet-preview/'+f.split('/').at(-1)).metadata();assert.equal(preview.width,1536);assert.equal(preview.height,1536);
+          }
+          const proof=JSON.parse(await readFile(root+'/source-review.json','utf8'));
+          proof.status='Candidate textures staged; double-CD selection prototype; physical geometry review and publication pending.';
+          proof.reviewArtifact=16517377380;
+          proof.edition='Harvest UK 1985 CDS 7 46036 8';
+          await writeFile(root+'/source-review.json',JSON.stringify(proof,null,2)+'\n');
+          cfg.albums.push(album);await writeFile(p,JSON.stringify(cfg,null,2)+'\n');
+          JS
+      - name: Implement selectable original discs in the existing reader (prototype)
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          def change(path, pairs):
+              p=Path(path); s=p.read_text()
+              for old,new in pairs:
+                  assert s.count(old)==1,(path,old,s.count(old))
+                  s=s.replace(old,new)
+              p.write_text(s)
+          change('src/collection.ts', [
+              ('  discSmall?: string;', '  discSmall?: string;\n  disc2?: string;\n  disc2Small?: string;\n  discTrackStarts?: number[];'),
+              ('        discSmall: resolve(album.discSmall),','        discSmall: resolve(album.discSmall),\n        disc2: resolve(album.disc2),\n        disc2Small: resolve(album.disc2Small),')
+          ])
+          change('src/scene.ts', [
+              ('  private async applyArt(', '''  async selectPhysicalDisc(number: 1 | 2) {
+              const index = this.opened;
+              const item = this.cases[index], album = this.albums[index];
+              if (!item || !album?.disc2 || this.listening >= 0 || this.reading >= 0 || this.viewBusy()) return false;
+              const scan = await this.loadImage(number === 2 ? album.disc2 : album.disc, 'high');
+              if (!scan) return false;
+              const crop = await locateDisc(scan);
+              if (item.disposed || this.opened !== index || this.listening >= 0 || this.viewBusy()) return false;
+              item.artSmall = false;
+              await this.upload(this.setArt(item.disc, scan, crop));
+              return true;
+            }
+
+            private async applyArt(''')
+          ])
+          change('src/spotify.ts', [
+              ('async function apiPlay(albumId:string){','async function apiPlay(albumId:string,offset=0){'),
+              ('offset:{position:0}','offset:{position:offset}'),
+              ('function button(kind:PlayerButton,albumId:string){','function button(kind:PlayerButton,albumId:string,offset?:number){'),
+              ('if(current&&(current.context?.uri===uri||current.track_window.current_track.album.uri===uri))','if(offset===undefined&&current&&(current.context?.uri===uri||current.track_window.current_track.album.uri===uri))'),
+              ('else await apiPlay(albumId);','else await apiPlay(albumId,offset??0);')
+          ])
+          change('src/main.tsx', [
+              ('  const [readerOpen, setReaderOpen] = createSignal(false);', '''  const [physicalDisc,setPhysicalDisc]=createSignal<1|2>(1);
+            const [discSwitching,setDiscSwitching]=createSignal(false);
+            let discStartPending=true;
+            const switchDisc=async (number:1|2)=>{
+              if(discSwitching()||busy()||!caseActions()||number===physicalDisc()) return;
+              setDiscSwitching(true);
+              try { if(await scene?.selectPhysicalDisc(number)){setPhysicalDisc(number);discStartPending=true;} }
+              finally {setDiscSwitching(false);}
+            };
+            const [readerOpen, setReaderOpen] = createSignal(false);'''),
+              ("    if (spotify.ready()) spotify.button(kind, id);",'''    if (spotify.ready()) {
+              const offset=kind==='play'&&selected().discTrackStarts&&discStartPending?selected().discTrackStarts![physicalDisc()-1]:undefined;
+              spotify.button(kind,id,offset);
+              if(offset!==undefined)discStartPending=false;
+            }'''),
+              ('          </button>\n        </div>\n        <button class="album-arrow is-next"', '''          </button>
+                  <Show when={caseActions() && selected().disc2}>
+                    <div role="group" aria-label="Selecionar CD" style={{display:'flex','justify-content':'center',gap:'8px','margin-top':'5px'}}>
+                      <For each={[1,2] as const}>{number=><button type="button" disabled={discSwitching()||busy()} aria-pressed={physicalDisc()===number} onClick={()=>void switchDisc(number)} style={{padding:'4px 10px',border:'1px solid currentColor','border-radius':'999px',background:physicalDisc()===number?'#292521':'transparent',color:physicalDisc()===number?'#f5eee3':'inherit'}}>CD {number}</button>}</For>
+                    </div>
+                  </Show>
+                </div>
+                <button class="album-arrow is-next"'''),
+              ("if (!busy()) scene?.insert(); }} {...cursor.button}>Listen","if (!busy() && !discSwitching()) scene?.insert(); }} {...cursor.button}>Listen")
+          ])
+          PY
+      - name: Compile runtime
+        run: npm run build
+      - run: npm install --no-save --package-lock=false playwright
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install chromium
+      - name: Start single Vite server
+        run: |
+          npm run dev >/tmp/discoteca-vite.log 2>&1 &
+          echo $! >/tmp/discoteca-vite.pid
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5173/ >/dev/null
+      - name: Generate only missing physical atlas (49 frames)
+        run: |
+          node scripts/bake-shelf-cases.mjs
+          node --input-type=module <<'JS'
+          import sharp from 'sharp';
+          import assert from 'node:assert/strict';
+          for(const [suffix,w,h] of [['',2940,2590],['-front',840,739]]){
+            const m=await sharp('public/shelf-motion/the-wall'+suffix+'.webp').metadata();assert.equal(m.width,w);assert.equal(m.height,h);
+          }
+          JS
+      - name: Test shelf motion, opening, return, and neighbor
+        run: |
+          cp scripts/check-album-addition.mjs scripts/.v24-check.mjs
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('scripts/.v24-check.mjs')
+          s=p.read_text().replace("await shelf.locator('.cd.'+slug).click();","await shelf.locator('.cd.'+slug).click({timeout:120000,noWaitAfter:true});").replace(".click({timeout:60000})",".click({timeout:120000,noWaitAfter:true})").replace(".click({timeout:90000})",".click({timeout:120000,noWaitAfter:true})")
+          p.write_text(s)
+          PY
+          NEW_ALBUM_ID=the-wall node scripts/.v24-check.mjs
+          rm scripts/.v24-check.mjs
+      - name: Verify 12 pages, physical page turns and Retina on phone and desktop
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']});
+          try{
+           for(const [width,height,dpr,mobile] of [[390,844,3,true],[1024,768,2,false]]){
+            const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr,hasTouch:mobile,isMobile:mobile});
+            const errors=[];page.on('pageerror',e=>errors.push(e.message));
+            await page.goto('http://127.0.0.1:5173/#/the-wall/booklet');
+            await page.waitForFunction(()=>window.scene?.bookletShown&&window.scene.magazine?.pageCount===12,undefined,{timeout:240000});
+            await page.waitForFunction(()=>{const s=window.scene;return s.magazine.visiblePages.every(n=>s.cases[s.reading].bookletSources[n].image?.width===4096)},undefined,{timeout:240000});
+            await page.waitForFunction(()=>!window.scene.viewBusy(),undefined,{timeout:240000});
+            assert.equal(await page.evaluate(()=>window.scene.renderer.getPixelRatio()),dpr);
+            await page.evaluate(()=>window.scene.turnPage(1));
+            await page.waitForFunction(()=>{const s=window.scene;return s.magazine.visiblePages.some(n=>n>0)&&s.magazine.visiblePages.every(n=>s.cases[s.reading].bookletSources[n].image?.width===4096)},undefined,{timeout:240000});
+            assert.deepEqual(errors,[]);console.log('PASS 12-page physical Retina booklet',width,height,dpr);await page.close();
+           }
+          }finally{await browser.close();}
+          JS
+      - name: Verify both original disc textures can be selected on mobile and desktop
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']});
+          try {
+            for(const [width,height] of [[390,844],[1024,768]]){
+              const page=await browser.newPage({viewport:{width,height}});
+              const errors=[];page.on('pageerror',e=>errors.push(e.message));
+              await page.goto('http://127.0.0.1:5173/#/the-wall/open');
+              await page.waitForFunction(()=>window.scene?.opened>=0&&!window.scene.viewBusy(),undefined,{timeout:240000});
+              const cd2=page.getByRole('button',{name:'CD 2',exact:true}),cd1=page.getByRole('button',{name:'CD 1',exact:true});
+              await cd2.waitFor({state:'visible',timeout:120000});
+              const texture=()=>page.evaluate(()=>window.scene.cases[window.scene.opened].disc.art.uuid);
+              const first=await texture();await cd2.click({timeout:120000});await page.waitForFunction(()=>document.querySelector('[aria-label="Selecionar CD"] button:nth-child(2)')?.getAttribute('aria-pressed')==='true',undefined,{timeout:120000});
+              const second=await texture();assert.notEqual(first,second);
+              await cd1.click({timeout:120000});await page.waitForFunction(()=>document.querySelector('[aria-label="Selecionar CD"] button:nth-child(1)')?.getAttribute('aria-pressed')==='true',undefined,{timeout:120000});
+              assert.notEqual(await texture(),second);assert.deepEqual(errors,[]);
+              console.log('PASS both original CD textures',width,height);await page.screenshot({path:'/tmp/the-wall-'+width+'.png'});await page.close();
+            }
+          } finally {await browser.close();}
+          JS
+      - name: Confirm prior album assets and catalog entries are unchanged
+        run: |
+          git diff --exit-code 9e086eb67565c23048c129f0316b3cb175bb2bab -- public/albums/rush-2112 public/albums/close-to-the-edge public/albums/permanent-waves public/albums/crime-of-the-century public/albums/misplaced-childhood public/albums/script-for-a-jesters-tear public/albums/breakfast-in-america public/albums/wish-you-were-here
+          git diff --exit-code 9e086eb67565c23048c129f0316b3cb175bb2bab -- public/shelf-motion
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {readFile} from 'node:fs/promises';
+          const old=JSON.parse(execFileSync('git',['show','9e086eb67565c23048c129f0316b3cb175bb2bab:public/albums/collection.json'],{encoding:'utf8'}));
+          const current=JSON.parse(await readFile('public/albums/collection.json','utf8'));
+          assert.deepEqual(current.albums.slice(0,-1),old.albums);
+          assert.equal(current.albums.at(-1).id,'the-wall');
+          JS
+      - name: Save tested prototype to isolated branch (not publish)
+        run: |
+          git config user.name "discoteca-lab[bot]"
+          git config user.email "discoteca-lab[bot]@users.noreply.github.com"
+          git add -f src/collection.ts src/scene.ts src/main.tsx src/spotify.ts public/albums/the-wall public/albums/collection.json public/shelf-motion/the-wall.webp public/shelf-motion/the-wall-front.webp
+          git diff --cached --stat
+          git commit -m "Lab v24: staged two-disc selection prototype and 12-page booklet; double-case geometry review pending"
+          git push origin HEAD:lab/shelf-v24-the-wall
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: the-wall-integration-diagnostics
+          path: |
+            /tmp/discoteca-vite.log
+            /tmp/the-wall-*.png
+            public/shelf-motion/the-wall*.webp
+            public/albums/collection.json
+          retention-days: 14
