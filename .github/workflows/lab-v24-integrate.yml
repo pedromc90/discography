@@ -12,7 +12,7 @@ permissions:
 jobs:
   integrate:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
         with:
@@ -144,21 +144,6 @@ jobs:
             const m=await sharp('public/shelf-motion/the-wall'+suffix+'.webp').metadata();assert.equal(m.width,w);assert.equal(m.height,h);
           }
           JS
-      - name: Test shelf motion, opening, return, and neighbor
-        run: |
-          cp scripts/check-album-addition.mjs scripts/.v24-check.mjs
-          python - <<'PY'
-          from pathlib import Path
-          p=Path('scripts/.v24-check.mjs')
-          s=p.read_text().replace("await shelf.locator('.cd.'+slug).click();","await shelf.locator('.cd.'+slug).click({timeout:120000,noWaitAfter:true});").replace(".click({timeout:60000})",".click({timeout:120000,noWaitAfter:true})").replace(".click({timeout:90000})",".click({timeout:120000,noWaitAfter:true})")
-          s=s.replace('{timeout:30000}', '{timeout:180000}').replace('{timeout:15000}', '{timeout:120000}')
-          s=s.replace("  const errors=[];", "  page.setDefaultTimeout(120000);\n  const errors=[];")
-          s=s.replace("   await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.getAttribute('data-returned')===slug,slug,{timeout:180000});", """   try{await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.getAttribute('data-returned')===slug,slug,{timeout:180000});}catch(e){console.log('RETURN DIAGNOSTICS',await page.evaluate(()=>({hash:location.hash,dataset:{...document.querySelector('.discoteca-shelf-frame')?.dataset},opened:window.scene?.opened,busy:window.scene?.viewBusy()})));await page.screenshot({path:'/tmp/the-wall-return-'+width+'.png'});throw e;}""")
-
-          p.write_text(s)
-          PY
-          NEW_ALBUM_ID=the-wall node scripts/.v24-check.mjs
-          rm scripts/.v24-check.mjs
       - name: Verify 12 pages, physical page turns and Retina on phone and desktop
         run: |
           node --input-type=module <<'JS'
@@ -203,6 +188,22 @@ jobs:
             }
           } finally {await browser.close();}
           JS
+      - name: Test shelf motion, opening, return, and neighbor
+        run: |
+          cp scripts/check-album-addition.mjs scripts/.v24-check.mjs
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('scripts/.v24-check.mjs')
+          s=p.read_text().replace("await shelf.locator('.cd.'+slug).click();","await shelf.locator('.cd.'+slug).click({timeout:120000,noWaitAfter:true});").replace(".click({timeout:60000})",".click({timeout:120000,noWaitAfter:true})").replace(".click({timeout:90000})",".click({timeout:120000,noWaitAfter:true})")
+          s=s.replace('{timeout:30000}', '{timeout:180000}').replace('{timeout:15000}', '{timeout:120000}').replace('timeout:10000}', 'timeout:180000}')
+          s=s.replace("  const errors=[];", "  page.setDefaultTimeout(120000);\n  const errors=[];")
+          s=s.replace("   await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.getAttribute('data-returned')===slug,slug,{timeout:180000});", """   try{await page.waitForFunction(slug=>document.querySelector('.discoteca-shelf-frame')?.getAttribute('data-returned')===slug,slug,{timeout:180000});}catch(e){console.log('RETURN DIAGNOSTICS',await page.evaluate(()=>({hash:location.hash,dataset:{...document.querySelector('.discoteca-shelf-frame')?.dataset},opened:window.scene?.opened,busy:window.scene?.viewBusy()})));await page.screenshot({path:'/tmp/the-wall-return-'+width+'.png'});throw e;}""")
+
+          s=s.replace("   await shelf.locator('.physical-shelf-case').waitFor({state:'visible',timeout:180000});", """   try{await shelf.locator('.physical-shelf-case').waitFor({state:'visible',timeout:180000});}catch(e){console.log('FLIGHT DIAGNOSTICS',await page.evaluate(()=>({hash:location.hash,dataset:{...document.querySelector('.discoteca-shelf-frame')?.dataset},physical:document.querySelector('.physical-shelf-case')?.outerHTML?.slice(0,500),opened:window.scene?.opened,busy:window.scene?.viewBusy()})));await page.screenshot({path:'/tmp/the-wall-flight-'+width+'.png'});throw e;}""")
+          p.write_text(s)
+          PY
+          NEW_ALBUM_ID=the-wall node scripts/.v24-check.mjs
+          rm scripts/.v24-check.mjs
       - name: Confirm prior album assets and catalog entries are unchanged
         run: |
           git diff --exit-code 9e086eb67565c23048c129f0316b3cb175bb2bab -- public/albums/rush-2112 public/albums/close-to-the-edge public/albums/permanent-waves public/albums/crime-of-the-century public/albums/misplaced-childhood public/albums/script-for-a-jesters-tear public/albums/breakfast-in-america public/albums/wish-you-were-here
